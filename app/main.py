@@ -13,10 +13,11 @@ from fastapi.templating import Jinja2Templates
 
 from app import __version__
 from app.ai.factory import build_assistant
-from app.api import assistant, health, pages, rooms, sensors
+from app.api import assistant, bookings, health, pages, rooms, sensors
 from app.core.config import PROJECT_ROOT, Settings, get_settings
 from app.core.logging import configure_logging
 from app.hardware.factory import build_sensor_adapter
+from app.services.bookings import BookingService
 from app.services.repository import RoomRepository
 from app.services.rooms import RoomService
 
@@ -38,11 +39,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.sensor_adapter = sensor_adapter
     app.state.room_service = RoomService(repository, sensor_adapter, settings.presence_threshold)
+    app.state.booking_service = BookingService(settings.resolved_database_path)
     app.state.assistant = build_assistant(settings)
     app.state.templates = Jinja2Templates(directory=APP_DIR / "templates")
 
     app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
-    for module in (health, rooms, sensors, assistant, pages):
+    for module in (health, rooms, bookings, sensors, assistant, pages):
         app.include_router(module.router)
 
     logger.info(

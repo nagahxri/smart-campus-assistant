@@ -20,15 +20,40 @@ CREATE TABLE IF NOT EXISTS rooms (
     floor INTEGER NOT NULL,
     capacity INTEGER NOT NULL
 );
+-- One row per reservation. A room's state (available / taken / ghosted) is
+-- NOT stored on the room: it is derived from the bookings that overlap the
+-- time you ask about (see app/services/bookings.py and docs/booking.md).
 CREATE TABLE IF NOT EXISTS bookings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     room_id TEXT NOT NULL REFERENCES rooms(id),
     title TEXT NOT NULL,
-    start_utc TEXT NOT NULL,
-    end_utc TEXT NOT NULL,
-    is_demo INTEGER NOT NULL DEFAULT 0
+    start_utc TEXT NOT NULL,              -- UTC ISO-8601, inclusive
+    end_utc TEXT NOT NULL,                -- UTC ISO-8601, exclusive
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    booked_by TEXT,                       -- who booked it (free text, no login yet)
+    status TEXT NOT NULL DEFAULT 'active' -- active | cancelled | ghosted
+        CHECK (status IN ('active', 'cancelled', 'ghosted')),
+    created_utc TEXT                      -- when the booking was made
 );
 """
+
+# Columns added after the first release. Databases created by an older version
+# of the app (data/campus.db on your laptop) are upgraded in place on startup,
+# so nobody has to delete their database. {column name: full ALTER statement}
+BOOKING_COLUMNS_ADDED_LATER = {
+    "booked_by": "ALTER TABLE bookings ADD COLUMN booked_by TEXT",
+    "status": (
+        "ALTER TABLE bookings ADD COLUMN status TEXT NOT NULL DEFAULT 'active' "
+        "CHECK (status IN ('active', 'cancelled', 'ghosted'))"
+    ),
+    "created_utc": "ALTER TABLE bookings ADD COLUMN created_utc TEXT",
+}
+
+# Speeds up the "is this room free between X and Y?" query.
+BOOKING_INDEX = (
+    "CREATE INDEX IF NOT EXISTS idx_bookings_room_status_time "
+    "ON bookings (room_id, status, start_utc, end_utc)"
+)
 
 DEMO_ROOMS = [
     Room(id="HS-101", name="Lecture Hall 101", building="Main", floor=1, capacity=120),
@@ -56,6 +81,12 @@ class RoomRepository:
     def init_schema(self) -> None:
         with self._connect() as conn:
             conn.executescript(SCHEMA)
+            # Older databases: add any booking columns they are missing.
+            existing = {row["name"] for row in conn.execute("PRAGMA table_info(bookings)")}
+            for column, alter_statement in BOOKING_COLUMNS_ADDED_LATER.items():
+                if column not in existing:
+                    conn.execute(alter_statement)
+            conn.execute(BOOKING_INDEX)
 
     def seed_demo_data(self, refresh_bookings: bool = True) -> None:
         """Insert demo rooms if missing; optionally re-create demo bookings
@@ -104,8 +135,9 @@ class RoomRepository:
         at_iso = (at or datetime.now(UTC)).isoformat()
         with self._connect() as conn:
             row = conn.execute(
+                # Cancelled and ghosted bookings no longer count as the room's booking.
                 "SELECT room_id, title, start_utc, end_utc FROM bookings "
-                "WHERE room_id = ? AND start_utc <= ? AND end_utc > ? "
+                "WHERE room_id = ? AND status = 'active' AND start_utc <= ? AND end_utc > ? "
                 "ORDER BY start_utc LIMIT 1",
                 (room_id, at_iso, at_iso),
             ).fetchone()
