@@ -1,0 +1,54 @@
+"""Application configuration, read from environment variables and `.env`.
+
+All settings have safe defaults so the app runs with no `.env` at all.
+"""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Repository root, resolved from this file - works regardless of the current
+# working directory and on paths containing spaces.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=PROJECT_ROOT / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "Smart Campus Room Assistant"
+    app_env: Literal["development", "test", "production"] = "development"
+    log_level: str = "INFO"
+    host: str = "127.0.0.1"
+    port: int = 8000
+    timezone: str = "Europe/Vienna"
+
+    database_path: Path = Path("data/campus.db")
+    demo_seed_bookings: bool = True
+
+    sensor_mode: Literal["simulated", "ingest"] = "simulated"
+    sensor_fallback_to_simulation: bool = False
+    sensor_stale_after_seconds: int = Field(default=120, ge=1)
+    # Empty = ingest endpoint disabled. Set your own value in .env.
+    ingest_token: str = ""
+    presence_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
+
+    ai_provider: Literal["rule_based", "anthropic"] = "rule_based"
+    ai_model: str = "claude-opus-5-5"
+
+    @property
+    def resolved_database_path(self) -> Path:
+        """Database path; relative paths are resolved against the repo root."""
+        path = self.database_path
+        return path if path.is_absolute() else PROJECT_ROOT / path
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

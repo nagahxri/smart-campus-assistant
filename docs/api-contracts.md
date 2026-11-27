@@ -1,0 +1,100 @@
+# API contracts
+
+The interfaces all four members rely on. Source of truth: `app/models/schemas.py` and `app/api/`.
+Live, always-current reference while the app runs: http://127.0.0.1:8000/docs (OpenAPI).
+
+## Change policy
+
+| Change | Allowed? |
+|---|---|
+| New endpoint, new **optional** field, new enum value consumers can ignore | Yes. Update this file in the same PR. |
+| Rename/remove/retype a field, change a path, status code or meaning | **Breaking**: agree in team chat first, update all consumers in the same PR |
+
+All JSON uses `snake_case`. Times are ISO-8601 **UTC** (`2026-11-27T17:31:22Z`); the UI converts to Europe/Vienna.
+
+## Shared types
+
+```jsonc
+// SensorReading
+{ "room_id": "HS-101", "sensor_type": "presence", "value": 0.0,   // presence: 0 = nobody .. 1 = someone
+  "unit": null, "source": "simulated" | "hardware", "device_id": "simulator", "timestamp": "..." }
+
+// RoomStatus
+{ "room": { "id": "HS-101", "name": "Lecture Hall 101", "building": "Main", "floor": 1, "capacity": 120 },
+  "occupancy": "free" | "occupied" | "ghost_booking" | "unknown",
+  "current_booking": { "room_id": "HS-101", "title": "...", "start": "...", "end": "..." } | null,
+  "presence": SensorReading | null,
+  "data_source": "simulated" | "hardware" | null,
+  "reason": "Booked for 'Linear Algebra Tutorial', but nobody is detected." }
+```
+
+Occupancy rules (`app/services/rooms.py::classify`):
+no presence reading → `unknown`; presence ≥ `PRESENCE_THRESHOLD` → `occupied`;
+else booked → `ghost_booking`; else → `free`.
+
+## Endpoints
+
+### `GET /health`
+`200 {"status":"ok","version":"0.1.0","environment":"development","sensor_mode":"simulated","assistant":"rule_based"}`
+
+### `GET /api/v1/rooms`
+`200 [RoomStatus, ...]` ordered by room id.
+
+### `GET /api/v1/rooms/{room_id}`
+`200 RoomStatus` · `404 {"detail":"Room 'X' not found"}`
+
+### `GET /api/v1/sensors/{room_id}/presence`
+`200 SensorReading` · `503` no usable data (hardware down, stale, unknown room)
+
+### `POST /api/v1/sensors/readings` (hardware bridge)
+Header `X-Ingest-Token: <INGEST_TOKEN from .env>`. Body:
+```json
+{ "room_id": "HS-101", "sensor_type": "presence", "value": 1.0,
+  "unit": null, "device_id": "psoc-e84-livelab", "timestamp": "2026-11-27T17:31:22Z" }
+```
+`unit`, `device_id`, `timestamp` are optional (server time is used if `timestamp` is omitted).
+`201 SensorReading` (stored with `source: "hardware"`) · `401` bad/missing token ·
+`409` app not in `SENSOR_MODE=ingest` · `503` `INGEST_TOKEN` not configured · `422` invalid body.
+
+curl (macOS/Linux):
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/sensors/readings \
+  -H "Content-Type: application/json" -H "X-Ingest-Token: $INGEST_TOKEN" \
+  -d '{"room_id":"HS-101","sensor_type":"presence","value":1.0}'
+```
+PowerShell:
+```powershell
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/sensors/readings `
+  -Headers @{ "X-Ingest-Token" = "<token>" } -ContentType "application/json" `
+  -Body '{"room_id":"HS-101","sensor_type":"presence","value":1.0}'
+```
+Or any OS: `uv run python scripts/send_reading.py HS-101 1.0` (reads token from `.env`).
+
+### `PUT /api/v1/simulator/rooms/{room_id}/presence` (demo control, simulation only)
+Body `{"value": 0.0..1.0}` → `200 SensorReading` (`source: "simulated"`) · `409` simulator not active.
+
+### `POST /api/v1/assistant/ask`
+Body `{"question": "Where can I study right now?"}` (1–500 chars) →
+```json
+{ "answer": "Study Room ... is free right now ...",
+  "recommendations": [ { "room_id": "SR-102", "room_name": "Seminar Room 102",
+                         "occupancy": "free", "note": "Not booked and nobody detected." } ],
+  "assistant": "rule_based" | "anthropic",
+  "data_sources": ["simulated"] }
+```
+`422` empty/too long question.
+
+## Python interfaces
+
+```python
+# app/hardware/base.py
+class SensorAdapter(ABC):
+    name: str
+    def read(self, room_id: str, sensor_type: SensorType) -> SensorReading: ...
+        # raises HardwareUnavailableError - never fabricates a reading
+
+# app/ai/base.py
+class Assistant(ABC):
+    name: str
+    def answer(self, question: str, rooms: list[RoomStatus]) -> AskResponse: ...
+```

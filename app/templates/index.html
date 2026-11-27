@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h2>Ask the assistant</h2>
+  <form id="ask-form" class="ask">
+    <input id="question" name="question" type="text" maxlength="500" required
+           placeholder="e.g. Where can I study right now?  /  Any ghost bookings?">
+    <button type="submit">Ask</button>
+  </form>
+  <div id="answer" class="answer" hidden></div>
+</section>
+
+<section class="card">
+  <div class="row">
+    <h2>Rooms on this floor</h2>
+    <button id="refresh" class="secondary" type="button">Refresh</button>
+  </div>
+  <p class="muted">Times shown in {{ timezone }}. Status combines bookings with live presence data.</p>
+  <div id="rooms" class="rooms"><p class="muted">Loading…</p></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>window.APP_TIMEZONE = {{ timezone | tojson }};</script>
+<script src="{{ url_for('static', path='js/app.js') }}"></script>
+{% endblock %}

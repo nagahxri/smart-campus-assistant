@@ -1,0 +1,17 @@
+# Normalise line endings so Windows/macOS/Linux don't fight over them.
+* text=auto eol=lf
+
+# Windows-only scripts must keep CRLF to be happy in older PowerShell/tools.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Shell scripts must be LF or they break on macOS/Linux.
+*.sh text eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.ico binary
+*.db binary
+*.sqlite binary

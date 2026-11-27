@@ -1,0 +1,53 @@
+[project]
+name = "smart-campus-assistant"
+version = "0.1.0"
+description = "Smart Campus Room Assistant - hackathon prototype using the Infineon PSoC Edge E84 via Infineon Live Lab"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "jinja2>=3.1",
+    "pydantic-settings>=2.6",
+    # zoneinfo needs tzdata on Windows (no system tz database there).
+    "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+# Only needed when AI_PROVIDER=anthropic. Install with: uv sync --extra ai
+ai = ["anthropic>=2.14"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "httpx2>=2.0",  # HTTPX successor; used by FastAPI's TestClient
+    "ruff>=0.8",
+]
+
+[tool.uv]
+# This is an application, not a library: don't build/install it as a package.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+markers = [
+    "hardware: needs the real PSoC Edge E84 / Live Lab connection (skipped by default)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# Python only: code samples in Markdown docs are not checked.
+extend-exclude = [".venv", "data", "*.md"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "N", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# assert is how pytest works
+"tests/**" = ["S101"]
+
+[tool.ruff.format]
+line-ending = "lf"
