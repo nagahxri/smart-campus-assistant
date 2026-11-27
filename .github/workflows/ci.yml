@@ -63,8 +63,11 @@ jobs:
         env:
           APP_ENV: production
           PORT: "8000"
+        # Run the venv's python directly (not `uv run`) and stop it on exit, so no
+        # background process keeps holding uv's cache lock during job cleanup.
         run: |
-          uv run python -m app > server.log 2>&1 &
+          .venv/bin/python -m app > server.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8000/health; then echo; exit 0; fi
             sleep 1
