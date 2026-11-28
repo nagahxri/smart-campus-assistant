@@ -127,4 +127,14 @@ SAMPLE_ROOMS: tuple[SampleRoom, ...] = (
 CATALOG: dict[str, SampleRoom] = {room.id: room for room in SAMPLE_ROOMS}
 
 # Previous demo ids, removed when the sample catalog is seeded.
-RETIRED_DEMO_ROOM_IDS = ("HS-101", "SR-102", "LAB-103", "SR-104")
+RETIRED_DEMO_ROOM_IDS = (
+    "HS-101",
+    "SR-102",
+    "LAB-103",
+    "SR-104",
+    "LH31",
+    "SEM1",
+    "SR1",
+    "SR2",
+    "CL1",
+)

@@ -86,7 +86,7 @@ Body `{"value": 0.0..1.0}` → `200 SensorReading` (`source: "simulated"`) · `4
 Rules, room states and the request → SQL mapping: [booking.md](booking.md).
 
 ```jsonc
-// BookingCreate (POST body). Times MUST include an offset (Z or +01:00); end > start; max 8 h
+// BookingCreate (POST body). Times MUST include an offset (Z or +01:00); end > start; max 5 h
 { "room_id": "STUR01", "booked_by": "lena", "title": "Exam prep",   // title optional
   "start": "2026-11-27T14:00:00+01:00", "end": "2026-11-27T15:00:00+01:00" }
 
@@ -119,6 +119,21 @@ Body `{"question": "Where can I study right now?"}` (1–500 chars) →
   "data_sources": ["simulated"] }
 ```
 `422` empty/too long question.
+
+### `GET /api/v1/lost-found`
+Sample reports of a possible unattended item. Not a live camera feed, and the description never names an object.
+`staff_notification_status` and `item_collection_status` are independent.
+`200` a list, newest `detected_at` first:
+```json
+{ "id": "lf-stur01", "room_id": "STUR01", "room_name": "Study Room 1",
+  "detected_at": "2026-11-28T10:08:00Z",
+  "description": "A possible unattended object was noticed in this room.",
+  "staff_notification_status": "sent" | "not_sent" | "failed",
+  "item_collection_status": "not_collected" | "collected",
+  "collected_at": null, "collection_location": null,
+  "related_booking_end": "2026-11-28T10:00:00Z" }
+```
+`related_booking_end`, `collected_at` and `collection_location` are omitted from the meaning of the report when null. The page is `GET /lost-found`.
 
 ## Python interfaces
 

@@ -107,13 +107,29 @@ laptop is set to another one), your name and an optional purpose, then **Book**.
 
 - The dialog lists the room's active bookings for the chosen day, so you can see which slots are taken.
 - `app.js` converts the chosen campus-local time to UTC and sends a normal `POST /api/v1/bookings`;
-  the server's rules (409 on a clash, 422 on bad times, max. 8 h) apply unchanged and their message is shown.
+  the server's rules (409 on a clash, 422 on bad times, max. 5 h) apply unchanged and their message is shown.
 - Your name is remembered in the browser (`localStorage`) for the next booking. It is not a login.
 - Bookings can cross midnight: e.g. start 28.11. 23:00, end 29.11. 01:00. Changing the start date
-  moves the end date along with it. The 8-hour maximum still applies.
+  moves the end date along with it. The 5-hour maximum still applies.
+
+## Calendar view
+
+The main page has two tabs: **Rooms on this floor** (the room cards) and **Calendar**. The choice is kept
+in the URL (`/#calendar`), so a reload stays on it.
+
+- Pick a room; the calendar shows the next **7 days from today**, 00:00–24:00 in the campus timezone
+  (scrolled to 07:00 at first). Each `active` booking is a light-red block from its start to its end;
+  a booking across midnight continues in the next day's column. Past time today is greyed out and a
+  blue line marks "now".
+- Click a free spot to open the booking dialog pre-filled with that room, day and half hour (1 hour long).
+  **Book this room** opens it with the default slot. After booking, the calendar refreshes.
+- Data: `GET /api/v1/bookings?room_id=…&status=active`, filtered to the 7-day window in the browser. No new
+  endpoint; all booking rules (409 clash, 5-hour maximum) still come from the server.
+- The calendar refreshes every 10 s while it's visible (not while the booking dialog is open).
 
 ## Not included (yet)
 
 - **No login.** `booked_by` is whatever the client sends, and anyone can cancel any booking. That's fine for
   the demo; real use needs authentication.
-- No recurring bookings, no maximum bookings per user. A single booking is limited to 8 hours.
+- No recurring bookings, no maximum bookings per user. A single booking is limited to **5 hours** (`MAX_BOOKING_HOURS` in
+  `app/models/schemas.py`); longer requests get "5 hours is the maximum for one booking session."
