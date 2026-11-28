@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h2>Lost &amp; Found</h2>
+  <p class="muted">Check for belongings that may have been left behind in campus rooms.</p>
+  <p class="muted">Sample reports only. These are not live camera detections, and they do not identify an object.</p>
+</section>
+
+<section class="card">
+  <h2>Recent reports</h2>
+  <div id="reports" class="lf-list"><p class="muted">Loading…</p></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>window.APP_TIMEZONE = {{ timezone | tojson }};</script>
+<script src="{{ url_for('static', path='js/lost-found.js') }}"></script>
+{% endblock %}

@@ -28,6 +28,8 @@ The count grows as we add tests; what matters is **0 failed**.
 | `tests/unit/test_ai_factory.py` / `test_settings.py` | assistant selection and Ollama settings |
 | `tests/integration/test_rooms_api.py` | rooms API, simulator control, ingest auth, hardware readings drive status |
 | `tests/integration/test_assistant_api.py` | ask endpoint end to end, validation |
+| `tests/unit/test_booking_service.py` | booking rules: taken/available/ghosted, overlaps, cancel, SQL-injection input, old-DB upgrade |
+| `tests/integration/test_bookings_api.py` | booking endpoints, 409 on conflict, bookings feed room occupancy, validation |
 
 Fixtures (`tests/conftest.py`): `client` (simulated mode), `ingest_client` (ingest mode, no bridge),
 `make_settings(tmp_path, **overrides)`. Every app gets a temporary DB and ignores your `.env`.

@@ -4,6 +4,7 @@ Times are stored as UTC ISO-8601 strings and converted to Europe/Vienna only
 for display.
 """
 
+import logging
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -13,6 +14,8 @@ from pathlib import Path
 from app.models.schemas import Booking, Room
 from app.services.room_catalog import RETIRED_DEMO_ROOM_IDS, SAMPLE_ROOMS
 
+logger = logging.getLogger(__name__)
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS rooms (
     id TEXT PRIMARY KEY,
@@ -21,15 +24,40 @@ CREATE TABLE IF NOT EXISTS rooms (
     floor INTEGER NOT NULL,
     capacity INTEGER NOT NULL
 );
+-- One row per reservation. A room's state (available / taken / ghosted) is
+-- NOT stored on the room: it is derived from the bookings that overlap the
+-- time you ask about (see app/services/bookings.py and docs/booking.md).
 CREATE TABLE IF NOT EXISTS bookings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     room_id TEXT NOT NULL REFERENCES rooms(id),
     title TEXT NOT NULL,
-    start_utc TEXT NOT NULL,
-    end_utc TEXT NOT NULL,
-    is_demo INTEGER NOT NULL DEFAULT 0
+    start_utc TEXT NOT NULL,              -- UTC ISO-8601, inclusive
+    end_utc TEXT NOT NULL,                -- UTC ISO-8601, exclusive
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    booked_by TEXT,                       -- who booked it (free text, no login yet)
+    status TEXT NOT NULL DEFAULT 'active' -- active | cancelled | ghosted
+        CHECK (status IN ('active', 'cancelled', 'ghosted')),
+    created_utc TEXT                      -- when the booking was made
 );
 """
+
+# Columns added after the first release. Databases created by an older version
+# of the app (data/campus.db on your laptop) are upgraded in place on startup,
+# so nobody has to delete their database. {column name: full ALTER statement}
+BOOKING_COLUMNS_ADDED_LATER = {
+    "booked_by": "ALTER TABLE bookings ADD COLUMN booked_by TEXT",
+    "status": (
+        "ALTER TABLE bookings ADD COLUMN status TEXT NOT NULL DEFAULT 'active' "
+        "CHECK (status IN ('active', 'cancelled', 'ghosted'))"
+    ),
+    "created_utc": "ALTER TABLE bookings ADD COLUMN created_utc TEXT",
+}
+
+# Speeds up the "is this room free between X and Y?" query.
+BOOKING_INDEX = (
+    "CREATE INDEX IF NOT EXISTS idx_bookings_room_status_time "
+    "ON bookings (room_id, status, start_utc, end_utc)"
+)
 
 DEMO_ROOMS = [
     Room(
@@ -62,17 +90,26 @@ class RoomRepository:
     def init_schema(self) -> None:
         with self._connect() as conn:
             conn.executescript(SCHEMA)
+            # Older databases: add any booking columns they are missing.
+            existing = {row["name"] for row in conn.execute("PRAGMA table_info(bookings)")}
+            for column, alter_statement in BOOKING_COLUMNS_ADDED_LATER.items():
+                if column not in existing:
+                    conn.execute(alter_statement)
+            conn.execute(BOOKING_INDEX)
 
-    def seed_demo_data(self, refresh_bookings: bool = True) -> None:
-        """Insert demo rooms if missing; optionally re-create demo bookings
-        around the current time so the demo scenario always works."""
+    def seed_demo_data(self, refresh_bookings: bool = False) -> None:
+        """Insert the rooms if missing. Real bookings (is_demo = 0) are never touched.
+
+        Fake demo bookings (is_demo = 1) from an earlier start are always removed.
+        Only with refresh_bookings=True (DEMO_SEED_BOOKINGS=true) are new ones
+        created around the current time, for the ghost-booking demo."""
         with self._connect() as conn:
             conn.execute(
-                "DELETE FROM bookings WHERE room_id IN (?, ?, ?, ?)",
+                "DELETE FROM bookings WHERE room_id IN (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 RETIRED_DEMO_ROOM_IDS,
             )
             conn.execute(
-                "DELETE FROM rooms WHERE id IN (?, ?, ?, ?)",
+                "DELETE FROM rooms WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 RETIRED_DEMO_ROOM_IDS,
             )
             conn.executemany(
@@ -80,9 +117,12 @@ class RoomRepository:
                 "VALUES (?, ?, ?, ?, ?)",
                 [(r.id, r.name, r.building, r.floor, r.capacity) for r in DEMO_ROOMS],
             )
+            removed = conn.execute("DELETE FROM bookings WHERE is_demo = 1").rowcount
+            if removed and not refresh_bookings:
+                logger.info("Removed %s fake demo bookings (DEMO_SEED_BOOKINGS is off)", removed)
             if refresh_bookings:
+                logger.warning("DEMO_SEED_BOOKINGS is on: adding fake demo bookings around now")
                 now = datetime.now(UTC)
-                conn.execute("DELETE FROM bookings WHERE is_demo = 1")
                 demo = [
                     (
                         sample.id,
@@ -116,8 +156,9 @@ class RoomRepository:
         at_iso = (at or datetime.now(UTC)).isoformat()
         with self._connect() as conn:
             row = conn.execute(
+                # Cancelled and ghosted bookings no longer count as the room's booking.
                 "SELECT room_id, title, start_utc, end_utc FROM bookings "
-                "WHERE room_id = ? AND start_utc <= ? AND end_utc > ? "
+                "WHERE room_id = ? AND status = 'active' AND start_utc <= ? AND end_utc > ? "
                 "ORDER BY start_utc LIMIT 1",
                 (room_id, at_iso, at_iso),
             ).fetchone()

@@ -24,6 +24,13 @@ body {
   padding: 14px 20px; background: var(--accent); color: #fff;
 }
 .topbar h1 { font-size: 1.2rem; margin: 0; }
+.brand { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.site-nav { display: flex; gap: 4px; }
+.site-nav a {
+  color: #fff; text-decoration: none; font-size: 0.92rem;
+  padding: 6px 10px; border-radius: 999px;
+}
+.site-nav a[aria-current="page"] { background: rgba(255, 255, 255, 0.22); font-weight: 700; }
 .container { max-width: 1100px; margin: 0 auto; padding: 20px 16px; }
 .card {
   background: var(--card); border-radius: var(--radius);
@@ -80,3 +87,53 @@ button.secondary { background: #e4e7ec; color: var(--text); }
 .badge.status-unknown,
 .badge.status-unavailable { background: var(--unknown); }
 .source { font-size: 0.75rem; color: var(--muted); }
+
+.lf-list { display: flex; flex-direction: column; gap: 12px; }
+.lf-card {
+  border: 1px solid #e4e7ec; border-left: 4px solid var(--accent);
+  border-radius: 8px; padding: 14px 16px;
+}
+.lf-kicker { margin: 0 0 12px; font-weight: 600; color: var(--accent); }
+.lf-primary { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 24px; }
+.lf-label {
+  margin: 0 0 4px; font-size: 0.72rem; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--muted);
+}
+.lf-card h3 { margin: 0; font-size: 1.45rem; }
+.lf-time { margin: 0; font-size: 1.8rem; font-weight: 700; line-height: 1.1; }
+.lf-follow { margin-top: 12px; }
+.follow-row { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 0.92rem; }
+.mark { width: 1.2em; text-align: center; font-weight: 700; }
+.mark.sent, .mark.collected { color: var(--free); }
+.mark.failed { color: var(--occupied); }
+.mark.not_sent, .mark.not_collected { color: var(--ghost); }
+/* Room cards are clickable: they open the booking dialog. */
+.room.bookable { cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+.room.bookable:hover, .room.bookable:focus-visible {
+  border-color: var(--accent); box-shadow: 0 0 0 2px rgba(11, 95, 165, 0.15); outline: none;
+}
+.room .book-hint { color: var(--accent); font-size: 0.8rem; font-weight: 600; }
+
+.booking-dialog {
+  width: min(520px, calc(100vw - 32px)); border: 0; border-radius: var(--radius);
+  padding: 18px 20px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.booking-dialog::backdrop { background: rgba(16, 24, 40, 0.45); }
+.booking-dialog h2 { margin: 0; font-size: 1.05rem; }
+.booking-dialog .row button { padding: 6px 10px; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-top: 12px; }
+.form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
+.form-grid .span-2 { grid-column: 1 / -1; }
+.form-grid input {
+  padding: 8px 10px; font-size: 0.95rem; border: 1px solid #d0d5dd; border-radius: 8px;
+  font-family: inherit;
+}
+.day-heading { margin: 16px 0 6px; font-size: 0.9rem; }
+.day-list { margin: 0; padding-left: 18px; font-size: 0.85rem; }
+.day-list li { margin: 2px 0; }
+.form-message { margin: 12px 0 0; padding: 8px 10px; border-radius: 6px; font-size: 0.88rem; }
+.form-message.error { background: #fef3f2; color: var(--occupied); }
+.form-message.ok { background: #ecfdf3; color: var(--free); }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+button:disabled { opacity: 0.6; cursor: wait; }
+@media (max-width: 480px) { .form-grid { grid-template-columns: 1fr; } }
