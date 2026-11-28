@@ -14,8 +14,6 @@ from fastapi.templating import Jinja2Templates
 from app import __version__
 from app.ai.factory import build_assistant
 from app.api import assistant, bookings, health, lost_found, pages, rooms, sensors
-
-
 from app.core.config import PROJECT_ROOT, Settings, get_settings
 from app.core.logging import configure_logging
 from app.hardware.factory import build_sensor_adapter
