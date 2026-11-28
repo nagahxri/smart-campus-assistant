@@ -15,7 +15,15 @@ detect **ghost bookings** (rooms that are booked but empty). Users ask an assist
 | `ghost_booking` | booked, but nobody detected |
 | `unknown` | no usable sensor data. We never guess "free" |
 
-Every sensor reading is tagged `simulated` or `hardware`, and the UI always shows which one is in use.
+Every sensor reading is tagged `simulated`, `simulated_board` or `hardware`, and the UI always shows which one is in use.
+
+**Room board (simulated, Velxio).** Without Live Lab access, our room board is a **simulated Seeed XIAO
+ESP32-S3** in the [Velxio](https://velxio.dev) browser simulator (`firmware/velxio_room_board/`). The room logic
+runs on the board itself. It reads a presence input (a button or potentiometer, clearly labelled as a simulated sensor),
+counts down the grace period after a booking starts, checks people in or releases the booking as a ghost booking,
+and shows the state on a NeoPixel and an OLED. It talks to the backend through a Cloudflare quick tunnel; the
+backend only stores and serves data. Its readings are labelled `simulated_board` and the UI shows
+"Simulated board (Velxio)". How to run it: [docs/velxio-board.md](docs/velxio-board.md).
 
 ## Quick start
 
@@ -79,6 +87,7 @@ app/            FastAPI app: api/ (routes) · services/ (logic, SQLite) · hardw
                 ai/ (assistants) · models/ (shared schemas) · core/ (config, logging) · templates/ · static/
 tests/          unit/ · integration/ · test_health.py
 scripts/        setup / run / test for bash (.sh) and PowerShell (.ps1), send_reading.py
+firmware/       velxio_room_board/: Arduino sketch for the simulated XIAO ESP32-S3 room board
 docs/           architecture, onboarding, team workflow, API contracts, hardware, timeline, demo, testing
 .claude/        shared Claude Code rules and skills (/feature /review /testing /integration)
 .github/        CI workflow, PR and issue templates
@@ -90,7 +99,7 @@ docker/         optional Dockerfile
 - [Onboarding: set up your laptop](docs/onboarding.md)
 - [Architecture](docs/architecture.md) · [API contracts](docs/api-contracts.md)
 - [Team workflow & roles](docs/team-workflow.md) · [Contributing](CONTRIBUTING.md)
-- [Hardware integration (PSoC™ Edge E84 / Live Lab)](docs/hardware-integration.md)
+- [Hardware integration (PSoC™ Edge E84 / Live Lab)](docs/hardware-integration.md) · [Room board demo (Velxio)](docs/velxio-board.md)
 - [48-hour timeline](docs/hackathon-timeline.md) · [Demo script](docs/demo-script.md) · [Testing](docs/testing.md)
 - [Decisions](docs/decisions/)
 

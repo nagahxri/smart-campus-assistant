@@ -16,6 +16,8 @@ Bookings live in the existing `bookings` table, which now has three more columns
 | `booked_by` | who booked (free text; there is no login yet) |
 | `status` | `active` · `cancelled` · `ghosted` (enforced by a `CHECK` constraint) |
 | `created_utc` | when the booking was made |
+| `checked_in_utc` | when someone checked in (room board button or presence), else NULL |
+| `ghosted_utc` | when the room board released the booking because nobody came, else NULL |
 
 Existing databases on your laptop are upgraded automatically on startup (missing columns are added,
 existing bookings become `active`). Nothing to delete.
@@ -70,15 +72,19 @@ same moment can't both succeed: the second one gets a 409.
 Plain-language requests ("book me a quiet room for an hour") are **not** turned into SQL. If the assistant
 should book rooms, it should call these service methods. It should never generate SQL text itself.
 
-## Ghost rule: 20 minutes (planned, NOT implemented yet)
+## Ghost rule: decided by the room board
 
-**Rule:** an `active` booking becomes `ghosted` if **nobody is detected in the room within 20 minutes of its
-start**. A ghosted booking no longer blocks the room: the room shows `ghosted` and anyone can book it.
+**Rule:** an `active` booking becomes `ghosted` if **nobody is detected in the room within the grace period
+after its start** (20 min in real use, 60 s in the demo). A ghosted booking no longer blocks the room: the room
+shows `ghosted` and anyone can book it.
 
-Nothing in the code sets `ghosted` yet. The database, the `ghosted` status and the availability query
-already support it, so implementing the rule only needs the steps below.
+**Implemented on the room board** (simulated XIAO ESP32-S3, [velxio-board.md](velxio-board.md)): the board
+watches presence, runs the countdown and calls `POST /api/v1/bookings/{id}/ghost`. The backend only records
+the decision (`BookingService.mark_ghosted`, `SQL_MARK_GHOSTED`) and refuses it with `409` unless the booking
+is active, has started, has not ended and nobody checked in (`POST /api/v1/bookings/{id}/check-in`,
+`SQL_CHECK_IN`). The board never releases a booking without fresh data.
 
-Design for whoever implements it:
+The design below for a **server-side** rule (no board) is still NOT implemented. It's kept for reference:
 
 1. **Setting:** `GHOST_GRACE_MINUTES=20` in `Settings` / `.env.example`, so the demo can use e.g. 1 minute.
 2. **Evidence of attendance:** record when presence was first seen during a booking, e.g. a new column
