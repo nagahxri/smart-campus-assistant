@@ -157,7 +157,10 @@ class AskResponse(BaseModel):
 # --- Booking -----------------------------------------------------------------
 # See docs/booking.md for the rules and app/services/bookings.py for the SQL.
 
-MAX_BOOKING_DURATION = timedelta(hours=8)
+# Longest single booking session. The booking dialog reads this value too (pages.py).
+MAX_BOOKING_HOURS = 5
+MAX_BOOKING_DURATION = timedelta(hours=MAX_BOOKING_HOURS)
+MAX_BOOKING_MESSAGE = f"{MAX_BOOKING_HOURS} hours is the maximum for one booking session."
 
 
 class BookingLifecycle(StrEnum):
@@ -192,7 +195,7 @@ class BookingCreate(BaseModel):
         if self.end <= self.start:
             raise ValueError("end must be after start")
         if self.end - self.start > MAX_BOOKING_DURATION:
-            raise ValueError(f"a booking may last at most {MAX_BOOKING_DURATION}")
+            raise ValueError(MAX_BOOKING_MESSAGE)
         return self
 
 

@@ -86,7 +86,7 @@ Body `{"value": 0.0..1.0}` → `200 SensorReading` (`source: "simulated"`) · `4
 Rules, room states and the request → SQL mapping: [booking.md](booking.md).
 
 ```jsonc
-// BookingCreate (POST body). Times MUST include an offset (Z or +01:00); end > start; max 8 h
+// BookingCreate (POST body). Times MUST include an offset (Z or +01:00); end > start; max 5 h
 { "room_id": "STUR01", "booked_by": "lena", "title": "Exam prep",   // title optional
   "start": "2026-11-27T14:00:00+01:00", "end": "2026-11-27T15:00:00+01:00" }
 
