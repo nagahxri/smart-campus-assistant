@@ -42,11 +42,11 @@ Fixtures (`tests/conftest.py`): `client` (simulated mode), `ingest_client` (inge
 - [ ] `./scripts/test.sh` / `.\scripts\test.ps1` green locally; CI green on all three OSes
 - [ ] App starts; http://127.0.0.1:8000/health → `"status":"ok"`, expected `sensor_mode` and `assistant`
 - [ ] Root page shows all rooms; badge correctly says **Simulated** or **Hardware**
-- [ ] Simulated mode: HS-101 = Ghost booking, SR-102 = Free, LAB-103 = Occupied
-- [ ] Ask "Where can I study right now?" → a free room is recommended; "Any ghost bookings?" → HS-101
-- [ ] `PUT /api/v1/simulator/rooms/HS-101/presence {"value":1}` (via /docs) → HS-101 turns Occupied
+- [ ] Simulated mode: STUR02 = Reserved / Not in use, STUR01 = Free, LECH31 = In use
+- [ ] Ask "Where can I study right now?" → Study Room 1 is recommended; "Any ghost bookings?" → STUR02
+- [ ] `PUT /api/v1/simulator/rooms/STUR02/presence {"value":1}` (via /docs) → STUR02 turns Occupied
 - [ ] Ingest mode with no bridge → rooms show Unknown; the assistant says it lacks data
-- [ ] `send_reading.py HS-101 0.0` → HS-101 Ghost booking with source `hardware`; wrong token → 401
+- [ ] `send_reading.py STUR02 0.0` → STUR02 Ghost booking with source `hardware`; wrong token → 401
 - [ ] Stop the bridge > `SENSOR_STALE_AFTER_SECONDS` → room goes back to Unknown
 - [ ] Real board signal reaches the app (once integrated), and the UI shows `hardware`
 - [ ] Tested on at least one Windows laptop and one macOS/Linux laptop

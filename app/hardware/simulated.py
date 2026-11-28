@@ -9,12 +9,14 @@ from datetime import UTC, datetime
 from app.hardware.base import HardwareUnavailableError, SensorAdapter
 from app.models.schemas import DataSource, SensorReading, SensorType
 
-# Default simulated presence per room, chosen to show each status in the demo.
+# Binary presence for the sample rooms. People counts live in the room catalog
+# and are not derived from these values. Keep the ids in sync with room_catalog.
 DEFAULT_PRESENCE: dict[str, float] = {
-    "HS-101": 0.0,  # booked but empty -> ghost booking
-    "SR-102": 0.0,  # free and empty
-    "LAB-103": 1.0,  # booked and occupied
-    "SR-104": 1.0,  # not booked but someone is there
+    "LECH31": 1.0,  # booked and someone there -> in use
+    "SEMR01": 1.0,  # booked and someone there -> in use
+    "STUR01": 0.0,  # not booked and empty -> free
+    "STUR02": 0.0,  # booked but empty -> reserved, not in use
+    "CLAB01": 1.0,  # booked and someone there -> in use
 }
 
 

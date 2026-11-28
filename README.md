@@ -37,7 +37,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1
 ```
 
-Open http://127.0.0.1:8000. You should see four rooms (one ghost booking, one free, two occupied) and a yellow **"Simulated sensor data"** badge.
+Open http://127.0.0.1:8000. You should see five rooms (three in use, one free, one reserved but empty) and a yellow **"Simulated sensor data"** badge. Occupancy counts are sample data.
 Health check: http://127.0.0.1:8000/health. Interactive API docs: http://127.0.0.1:8000/docs.
 
 ## Everyday commands (same on every OS)
@@ -51,7 +51,7 @@ Health check: http://127.0.0.1:8000/health. Interactive API docs: http://127.0.0
 | Format | `uv run ruff format .` |
 | All CI checks | `./scripts/test.sh` or `.\scripts\test.ps1` |
 | Add a dependency (announce it first!) | `uv add <package>` → commit `pyproject.toml` + `uv.lock` |
-| Send a test hardware reading (`SENSOR_MODE=ingest`) | `uv run python scripts/send_reading.py HS-101 0.0` |
+| Send a test hardware reading (`SENSOR_MODE=ingest`) | `uv run python scripts/send_reading.py STUR02 0.0` |
 
 ## Technology stack
 

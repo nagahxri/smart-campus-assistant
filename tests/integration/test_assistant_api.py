@@ -11,7 +11,7 @@ def test_ask_returns_free_room_recommendation(client):
 def test_ask_finds_ghost_booking(client):
     body = client.post("/api/v1/assistant/ask", json={"question": "Any ghost bookings?"}).json()
 
-    assert [r["room_id"] for r in body["recommendations"]] == ["HS-101"]
+    assert [r["room_id"] for r in body["recommendations"]] == ["STUR02"]
 
 
 def test_empty_question_is_rejected(client):
