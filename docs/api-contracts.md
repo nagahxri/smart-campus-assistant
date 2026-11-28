@@ -82,6 +82,33 @@ Or any OS: `uv run python scripts/send_reading.py HS-101 1.0` (reads token from 
 ### `PUT /api/v1/simulator/rooms/{room_id}/presence` (demo control, simulation only)
 Body `{"value": 0.0..1.0}` → `200 SensorReading` (`source: "simulated"`) · `409` simulator not active.
 
+### Bookings (`/api/v1/bookings`)
+Rules, room states and the request → SQL mapping: [booking.md](booking.md).
+
+```jsonc
+// BookingCreate (POST body). Times MUST include an offset (Z or +01:00); end > start; max 8 h
+{ "room_id": "STUR01", "booked_by": "lena", "title": "Exam prep",   // title optional
+  "start": "2026-11-27T14:00:00+01:00", "end": "2026-11-27T15:00:00+01:00" }
+
+// BookingOut
+{ "id": 7, "room_id": "STUR01", "title": "Exam prep", "booked_by": "lena",
+  "start": "...Z", "end": "...Z", "status": "active" | "cancelled" | "ghosted", "created": "...Z" }
+
+// RoomAvailability
+{ "room_id": "STUR01", "room_name": "Study Room 1", "capacity": 14,
+  "state": "available" | "taken" | "ghosted", "start": "...Z", "end": "...Z" }
+```
+
+| Endpoint | Result |
+|---|---|
+| `GET /api/v1/bookings/availability?start=&end=&min_capacity=&state=` | `200 [RoomAvailability]`. Defaults: `start` = now, `end` = start + 1 h · `422` end ≤ start |
+| `POST /api/v1/bookings` | `201 BookingOut` · `404` unknown room · `409` room taken in that slot · `422` invalid times / ends in the past |
+| `GET /api/v1/bookings?room_id=&booked_by=&status=` | `200 [BookingOut]`, all filters optional |
+| `GET /api/v1/bookings/{id}` | `200 BookingOut` · `404` |
+| `DELETE /api/v1/bookings/{id}` | `200 BookingOut` (status `cancelled`) · `404` · `409` not active |
+
+`ghosted` is never set yet; the 20-minute ghost rule is planned (booking.md).
+
 ### `POST /api/v1/assistant/ask`
 Body `{"question": "Where can I study right now?"}` (1–500 chars) →
 ```json

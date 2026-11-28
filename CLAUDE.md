@@ -34,7 +34,8 @@ browser (Jinja2 page + app.js) ──HTTP──> app/api/*  (thin routes)
 - `app/models/schemas.py` — Pydantic models = **the API contract** (docs/api-contracts.md).
 - `app/hardware/` — `base.py` interface, `simulated.py`, `ingest.py`, `factory.py`. All board-specific code lives here and nowhere else.
 - `app/ai/` — `base.py` interface, `rule_based.py` (default, offline), `anthropic_assistant.py` (optional).
-- `app/api/` — routers: `health`, `rooms`, `sensors`, `assistant`, `pages`.
+- `app/api/` — routers: `health`, `rooms`, `bookings`, `sensors`, `assistant`, `pages`.
+- `app/services/bookings.py` — room booking: request → parameterised SQL; rules in `docs/booking.md`.
 - `tests/` — `unit/`, `integration/`, `test_health.py`, fixtures in `conftest.py`.
 
 ## Stack
