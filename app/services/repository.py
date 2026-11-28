@@ -68,11 +68,11 @@ class RoomRepository:
         around the current time so the demo scenario always works."""
         with self._connect() as conn:
             conn.execute(
-                "DELETE FROM bookings WHERE room_id IN (?, ?, ?, ?)",
+                "DELETE FROM bookings WHERE room_id IN (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 RETIRED_DEMO_ROOM_IDS,
             )
             conn.execute(
-                "DELETE FROM rooms WHERE id IN (?, ?, ?, ?)",
+                "DELETE FROM rooms WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 RETIRED_DEMO_ROOM_IDS,
             )
             conn.executemany(

@@ -93,6 +93,21 @@ Body `{"question": "Where can I study right now?"}` (1–500 chars) →
 ```
 `422` empty/too long question.
 
+### `GET /api/v1/lost-found`
+Sample reports of a possible unattended item. Not a live camera feed, and the description never names an object.
+`staff_notification_status` and `item_collection_status` are independent.
+`200` a list, newest `detected_at` first:
+```json
+{ "id": "lf-stur01", "room_id": "STUR01", "room_name": "Study Room 1",
+  "detected_at": "2026-11-28T10:08:00Z",
+  "description": "A possible unattended object was noticed in this room.",
+  "staff_notification_status": "sent" | "not_sent" | "failed",
+  "item_collection_status": "not_collected" | "collected",
+  "collected_at": null, "collection_location": null,
+  "related_booking_end": "2026-11-28T10:00:00Z" }
+```
+`related_booking_end`, `collected_at` and `collection_location` are omitted from the meaning of the report when null. The page is `GET /lost-found`.
+
 ## Python interfaces
 
 ```python

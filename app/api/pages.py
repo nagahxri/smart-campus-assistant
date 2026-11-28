@@ -19,5 +19,28 @@ def index(
     return request.app.state.templates.TemplateResponse(
         request,
         "index.html",
-        {"app_name": settings.app_name, "sensor_mode": sensors.name, "timezone": settings.timezone},
+        {
+            "app_name": settings.app_name,
+            "sensor_mode": sensors.name,
+            "timezone": settings.timezone,
+            "page": "rooms",
+        },
+    )
+
+
+@router.get("/lost-found", response_class=HTMLResponse)
+def lost_found(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings_dep)],
+    sensors: Annotated[SensorAdapter, Depends(get_sensor_adapter)],
+) -> HTMLResponse:
+    return request.app.state.templates.TemplateResponse(
+        request,
+        "lost_found.html",
+        {
+            "app_name": settings.app_name,
+            "sensor_mode": sensors.name,
+            "timezone": settings.timezone,
+            "page": "lost-found",
+        },
     )

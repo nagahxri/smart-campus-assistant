@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 
 from app import __version__
 from app.ai.factory import build_assistant
-from app.api import assistant, health, pages, rooms, sensors
+from app.api import assistant, health, lost_found, pages, rooms, sensors
 from app.core.config import PROJECT_ROOT, Settings, get_settings
 from app.core.logging import configure_logging
 from app.hardware.factory import build_sensor_adapter
@@ -42,7 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.templates = Jinja2Templates(directory=APP_DIR / "templates")
 
     app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
-    for module in (health, rooms, sensors, assistant, pages):
+    for module in (health, rooms, sensors, assistant, lost_found, pages):
         app.include_router(module.router)
 
     logger.info(
