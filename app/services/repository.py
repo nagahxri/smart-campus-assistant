@@ -4,6 +4,7 @@ Times are stored as UTC ISO-8601 strings and converted to Europe/Vienna only
 for display.
 """
 
+import logging
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -11,6 +12,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app.models.schemas import Booking, Room
+
+logger = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS rooms (
@@ -88,18 +91,24 @@ class RoomRepository:
                     conn.execute(alter_statement)
             conn.execute(BOOKING_INDEX)
 
-    def seed_demo_data(self, refresh_bookings: bool = True) -> None:
-        """Insert demo rooms if missing; optionally re-create demo bookings
-        around the current time so the demo scenario always works."""
+    def seed_demo_data(self, refresh_bookings: bool = False) -> None:
+        """Insert the rooms if missing. Real bookings (is_demo = 0) are never touched.
+
+        Fake demo bookings (is_demo = 1) from an earlier start are always removed.
+        Only with refresh_bookings=True (DEMO_SEED_BOOKINGS=true) are new ones
+        created around the current time, for the ghost-booking demo."""
         with self._connect() as conn:
             conn.executemany(
                 "INSERT OR IGNORE INTO rooms (id, name, building, floor, capacity) "
                 "VALUES (?, ?, ?, ?, ?)",
                 [(r.id, r.name, r.building, r.floor, r.capacity) for r in DEMO_ROOMS],
             )
+            removed = conn.execute("DELETE FROM bookings WHERE is_demo = 1").rowcount
+            if removed and not refresh_bookings:
+                logger.info("Removed %s fake demo bookings (DEMO_SEED_BOOKINGS is off)", removed)
             if refresh_bookings:
+                logger.warning("DEMO_SEED_BOOKINGS is on: adding fake demo bookings around now")
                 now = datetime.now(UTC)
-                conn.execute("DELETE FROM bookings WHERE is_demo = 1")
                 demo = [
                     (
                         "HS-101",

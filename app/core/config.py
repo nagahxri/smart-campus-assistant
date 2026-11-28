@@ -30,7 +30,9 @@ class Settings(BaseSettings):
     timezone: str = "Europe/Vienna"
 
     database_path: Path = Path("data/campus.db")
-    demo_seed_bookings: bool = True
+    # False = real use: only bookings people make are stored. True = add fake demo
+    # bookings around "now" on every start (ghost-booking demo).
+    demo_seed_bookings: bool = False
 
     sensor_mode: Literal["simulated", "ingest"] = "simulated"
     sensor_fallback_to_simulation: bool = False

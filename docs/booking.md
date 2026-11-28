@@ -20,6 +20,18 @@ Bookings live in the existing `bookings` table, which now has three more columns
 Existing databases on your laptop are upgraded automatically on startup (missing columns are added,
 existing bookings become `active`). Nothing to delete.
 
+## Real bookings vs. demo bookings
+
+By default (`DEMO_SEED_BOOKINGS=false`) the database only contains what people actually do:
+every booking made in the UI or API is stored in `data/campus.db` and survives restarts and
+auto-reloads; cancelling keeps the row with `status = 'cancelled'`. A room is taken exactly when
+a stored `active` booking overlaps the time you ask about.
+
+`DEMO_SEED_BOOKINGS=true` additionally creates **fake** bookings around "now" on every start
+(`is_demo = 1`: HS-101 and LAB-103 booked now, SR-102 in 3 h) for the ghost-booking demo.
+Switching it back off removes those fake rows on the next start; real bookings (`is_demo = 0`)
+are never deleted. Tests turn it on in `tests/conftest.py`.
+
 ## Room states
 
 A room's state is **not stored**. It is computed for the time window you ask about, from the bookings
