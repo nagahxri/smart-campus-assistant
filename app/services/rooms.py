@@ -3,6 +3,8 @@
 This is the core business logic: it is pure, deterministic and easy to test.
 """
 
+from __future__ import annotations
+
 import logging
 
 from app.hardware.base import HardwareUnavailableError, SensorAdapter

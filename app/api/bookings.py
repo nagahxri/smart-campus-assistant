@@ -1,6 +1,8 @@
 """Booking endpoints. Each handler only translates HTTP <-> BookingService;
 the rules and the SQL live in app/services/bookings.py."""
 
+from __future__ import annotations
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query

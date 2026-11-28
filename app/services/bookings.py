@@ -24,6 +24,8 @@ nobody is detected in the room within 20 minutes of its start. See
 docs/booking.md for the design. Nothing in the code sets 'ghosted' yet.
 """
 
+from __future__ import annotations
+
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
