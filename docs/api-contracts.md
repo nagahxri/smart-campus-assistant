@@ -125,8 +125,14 @@ Rules, room states and the request → SQL mapping: [booking.md](booking.md).
 called by the room board, which **decides**; the backend only records the decision
 ([velxio-board.md](velxio-board.md)).
 
-### `GET /api/v1/rooms/{room_id}/board` (room board display)
-Small, flat JSON for ArduinoJson on the ESP32. `404` unknown room.
+### `GET /api/v1/rooms/{room_id}/board?wait=&version=` (room board display, live)
+Small, flat JSON for ArduinoJson on the ESP32. `404` unknown room · `422` `wait` > 25.
+
+Long-poll: `wait` (0–25 s, default 0 = answer at once) and `version` (the `version` you last got).
+If the current view's `version` differs, the answer comes **at once**; otherwise the request is held until
+the room changes (booking created/cancelled, check-in, ghost, presence reading, simulator change; time-based
+changes such as a booking starting are re-checked every second) or `wait` runs out, then the unchanged view
+is returned.
 ```jsonc
 { "room_id": "STUR02", "room_name": "Study Room 2",
   "booking_state": "available" | "taken" | "ghosted",        // right now
@@ -138,7 +144,15 @@ Small, flat JSON for ArduinoJson on the ESP32. `404` unknown room.
   "seconds_since_start": 42 | null,             // board runs its own grace countdown from this
   "seconds_until_ghost_release": 18 | null,     // informational (server GHOST_GRACE_SECONDS)
   "ghost_grace_seconds": 60,
-  "server_time": "...Z" }
+  "server_time": "...Z",
+  // backend room status, for the board's monitor
+  "occupancy": "free" | "occupied" | "ghost_booking" | "unknown" | null,
+  "live_occupancy": "occupied" | "free" | "uncertain" | null,
+  "booking_status": "booked" | "not_booked" | "ended" | null,
+  "possible_no_show": false,
+  "data_source": "simulated" | "hardware" | "simulated_board" | null,
+  "status_text": "Booked, nobody here yet",   // ≤ 26 chars, ready to display
+  "version": "3f2a9c01b7de" }                  // changes with any field except the clock-driven ones
 ```
 
 ### `POST /api/v1/assistant/ask`

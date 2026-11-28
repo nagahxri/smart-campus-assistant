@@ -6,8 +6,15 @@ We have no physical PSoC™ Edge E84 and no Infineon Live Lab access. The room b
 UI shows the badge **"Simulated board (Velxio)"**. It is never shown as hardware.
 
 **The board decides; the backend records.** The board reads presence, runs the room state machine,
-decides "nobody came within the grace period" and shows the result on its NeoPixel and OLED. The
-laptop backend only stores bookings and readings and serves them.
+decides "nobody came within the grace period" and shows the result on its NeoPixel and its
+**ILI9341 monitor**. The laptop backend only stores bookings and readings and serves them.
+
+**Live updates.** The board keeps one request open: `GET /api/v1/rooms/{id}/board?wait=25&version=<v>`.
+The backend answers **the moment the room's status changes**: a booking is made or cancelled, someone checks
+in, the room is released, a presence reading changes the occupancy, or a booking starts or ends. The board
+copies the new status to its monitor at once, then opens the next request. If nothing changes, the backend
+answers after 25 s with the same `version` and the board simply asks again. A separate FreeRTOS task holds
+this request, so buttons, presence and the countdown keep working while it waits.
 
 ```
  Velxio (browser)                          cloudflared quick tunnel          laptop
@@ -15,9 +22,9 @@ laptop backend only stores bookings and readings and serves them.
  │ XIAO ESP32-S3 sketch     │ ──────────> │ https://*.trycloud-  │ ──────> │ FastAPI 127.0.0.1:8000  │
  │ buttons/pot → presence   │             │ flare.com            │         │ SQLite bookings         │
  │ state machine, NeoPixel, │ <────────── │                      │ <────── │ assistant + web UI      │
- │ OLED, serial log         │             └──────────────────────┘         └─────────────────────────┘
+ │ ILI9341 monitor, serial  │             └──────────────────────┘         └─────────────────────────┘
  └──────────────────────────┘
-   GET  /api/v1/rooms/{id}/board              every POLL_MS (booking facts)
+   GET  /api/v1/rooms/{id}/board?wait=25&version=v   long-poll: answered on every status change
    POST /api/v1/sensors/readings              presence (on change + every 30 s)
    POST /api/v1/bookings/{id}/check-in        "I'm here" button or presence
    POST /api/v1/bookings/{id}/ghost           grace period over, nobody came
@@ -86,6 +93,7 @@ In `config.h` set:
 | `WIFI_SSID` | the SSID Velxio's own Wi-Fi example uses (`Velxio-GUEST` by default; other sources say `PICSimLabWifi` or `Espressif`). Open network, empty password |
 | `GHOST_GRACE_SECONDS` | `60` for the demo (the real rule is 20 min) |
 | `PRESENCE_INPUT` | `0` = presence button, `1` = potentiometer |
+| `LONGPOLL_WAIT_S` | `25` = live updates; `0` = plain polling every `POLL_MS` (fallback, see troubleshooting) |
 
 `config.h` is gitignored. If Velxio only accepts a single file, paste the sketch and edit the values in
 the copy of `config.example.h` you paste with it. The sketch includes `config.example.h` when
@@ -95,7 +103,7 @@ the copy of `config.example.h` you paste with it. The sketch includes `config.ex
 
 Open velxio.dev, create a project with the **Seeed XIAO ESP32-S3**, paste
 `velxio_room_board.ino` (+ the config file), add the libraries from the firmware README
-(ArduinoJson **7.x**, Adafruit NeoPixel, Adafruit GFX, Adafruit SSD1306) and wire:
+(ArduinoJson **7.x**, Adafruit NeoPixel, Adafruit GFX, Adafruit ILI9341) and wire:
 
 | Part | Part pin | XIAO pin | GPIO | Notes |
 |---|---|---|---|---|
@@ -103,7 +111,13 @@ Open velxio.dev, create a project with the **Seeed XIAO ESP32-S3**, paste
 | Push button "presence (simulated sensor)" | one leg | D2 | 3 | other leg → GND; each press toggles presence. Used when `PRESENCE_INPUT 0` |
 | Potentiometer (alternative presence) | wiper | D0 / A0 | 1 | outer legs → 3V3 and GND. Used when `PRESENCE_INPUT 1` |
 | NeoPixel (1 LED) | DIN | D3 | 4 | VDD → 3V3 (or 5V), GND → GND |
-| SSD1306 OLED 128×64 (I²C, 0x3C) | SDA / SCL | D4 / D5 | 5 / 6 | VCC → 3V3, GND → GND |
+| ILI9341 TFT 320×240 (SPI) | CS | D4 | 5 | |
+| | D/C (DC) | D5 | 6 | |
+| | SCK (CLK) | D8 | 7 | |
+| | MOSI (SDI) | D10 | 9 | |
+| | MISO (SDO) | D9 | 8 | optional: the sketch never reads from the display |
+| | RST | 3V3 | – | `PIN_TFT_RST -1`. If Velxio's part needs a GPIO, set `PIN_TFT_RST` (avoid D6/D7, they're the UART pins) |
+| | VCC, LED (backlight) / GND | 3V3 / GND | – | |
 
 Label the second button / potentiometer **"presence (simulated sensor)"** in the circuit, so nobody
 mistakes it for a real sensor. Pins are only set in `config.h`; change them there if Velxio's part
@@ -111,8 +125,10 @@ layout makes another pin easier.
 
 ## 5. Run the demo
 
-1. Start the simulation. Serial log: `[boot] ...`, `[wifi] connecting ...`, `[net] backend reachable`.
-   NeoPixel **green**, OLED shows the room name and `FREE`.
+1. Start the simulation. Serial log: `[boot] ...`, `[wifi] connecting ...`,
+   `[net] backend reachable, live link open`, `[live] room status update v… : Free`.
+   NeoPixel **green**. The monitor shows a green `FREE` banner, the room name, the backend's room status
+   ("ROOM STATUS (live from backend)"), the current/next booking and `Live link OK`.
 2. Create a booking that starts now for the board's room (UI booking dialog, or the API):
    ```bash
    curl -X POST http://127.0.0.1:8000/api/v1/bookings -H "Content-Type: application/json" \
@@ -124,8 +140,10 @@ layout makes another pin easier.
               start = $now.ToString("yyyy-MM-ddTHH:mm:ssZ"); end = $now.AddHours(1).ToString("yyyy-MM-ddTHH:mm:ssZ") } | ConvertTo-Json
    Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/bookings -ContentType "application/json" -Body $body
    ```
-3. Within `POLL_MS` the board switches to `BOOKED_WAITING`: NeoPixel **amber**, OLED countdown.
-   Serial: `[state] FREE -> BOOKED_WAITING (booking started)`.
+3. **Within about a second** the backend pushes the change (`[live] room status update …: Booked, nobody
+   here yet`) and the board switches to `BOOKED_WAITING`: NeoPixel **amber**, amber banner with the countdown.
+   Serial: `[state] FREE -> BOOKED_WAITING (booking started)`. Cancel the booking in the web UI and the
+   monitor goes back to `FREE` just as fast.
 4. **Scenario A, someone comes:** press "presence" (or turn the pot up) or press "I'm here" →
    `IN_USE`, NeoPixel **blue**, serial `[event] check-in booking N -> HTTP 200`. The room card shows
    *In use* with "Presence: Simulated board (Velxio)".
@@ -141,7 +159,8 @@ layout makes another pin easier.
 
 | Part | Status |
 |---|---|
-| Board (XIAO ESP32-S3), its CPU, Wi-Fi, buttons, potentiometer, NeoPixel, OLED | **Simulated** in Velxio (browser) |
+| Board (XIAO ESP32-S3), its CPU, Wi-Fi, buttons, potentiometer, NeoPixel, ILI9341 monitor | **Simulated** in Velxio (browser) |
+| Live updates backend → board | **Real**: HTTP long-poll through the tunnel; the backend answers on every room status change |
 | Presence sensor | **Simulated input**: a button or potentiometer labelled "presence (simulated sensor)". No PIR, no camera |
 | Sensor data in the app | Labelled `simulated_board`; UI badge "Simulated board (Velxio)" |
 | Firmware logic (state machine, grace period, ghost decision, check-in) | **Real code** running on the simulated board |
@@ -156,17 +175,19 @@ layout makes another pin easier.
 | Symptom | Check |
 |---|---|
 | Serial stuck at `[wifi] connecting` | Wrong `WIFI_SSID` for Velxio's simulated network. Try the SSID from Velxio's Wi-Fi example (`Velxio-GUEST`, `PICSimLabWifi`, `Espressif`) |
-| `board poll failed (-1)` / negative codes | TLS/connection error: is `BACKEND_URL` `https://`, without a trailing slash, and does `<url>/health` open in a browser? Is cloudflared still running (new URL after restart)? |
-| `board poll failed (404)` | `ROOM_ID` doesn't exist in the app (`GET /api/v1/rooms`) |
-| `board poll failed (502/530)` | Tunnel is up but the backend isn't running on port 8000 |
+| `board request failed (-1)` / negative codes | TLS/connection error: is `BACKEND_URL` `https://`, without a trailing slash, and does `<url>/health` open in a browser? Is cloudflared still running (new URL after restart)? |
+| `board request failed (404)` | `ROOM_ID` doesn't exist in the app (`GET /api/v1/rooms`) |
+| `board request failed (502/530)` | Tunnel is up but the backend isn't running on port 8000 |
 | `presence POST failed (401)`, `check-in -> HTTP 401` | `INGEST_TOKEN` in `config.h` ≠ `.env` |
 | `503` on POSTs | `INGEST_TOKEN` is empty in `.env` |
 | `backend is not in SENSOR_MODE=ingest` | Set `SENSOR_MODE=ingest` and restart the backend |
 | Header still says "Hardware sensor data" | `INGEST_SOURCE_LABEL=simulated_board` missing in `.env`; restart |
 | Room card says *Unavailable* | No fresh presence reading (older than `SENSOR_STALE_AFTER_SECONDS`): the board isn't posting. That's intended: no data → `unknown` |
 | `ghost -> HTTP 409` | Booking was checked in, cancelled, ended or not started; the board re-syncs on the next poll |
-| Board never releases | Backend unreachable or data stale (`Offline: keep state` on the OLED). By design it never releases without fresh data |
+| Board never releases | Backend unreachable or data stale (`Backend offline: keeping last state` on the monitor). By design it never releases without fresh data |
+| Monitor updates late or `request failed (-11)` every ~25 s | The simulated network or tunnel drops long-held requests. Set `LONGPOLL_WAIT_S 0` (plain polling every `POLL_MS`, default 3 s) |
+| Backend restart (`--reload`) takes up to 25 s | Uvicorn waits for open long-poll requests to finish; that's expected |
 | Countdown already 0 when the board starts | It's counted from the booking start. The board still watches for `MIN_WATCH_SECONDS` before releasing |
-| OLED blank | Wiring on D4/D5 or address not `0x3C`; the serial log still shows every state change |
+| Monitor stays black | Check CS/DC/SCK/MOSI wiring and that RST is high (3V3) or set in `PIN_TFT_RST`; the serial log still shows every state change |
 | Compile error about `JsonDocument` | ArduinoJson 6 is installed; use 7.x |
 | Compile error about `ledcSetup` | Not used in this sketch; you're on an old example. Core 3.x removed it |

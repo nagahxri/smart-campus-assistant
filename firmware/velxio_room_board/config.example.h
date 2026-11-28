@@ -24,13 +24,17 @@
 #define DEVICE_ID "velxio-xiao-esp32s3"
 
 // --- Timing -----------------------------------------------------------------------
-#define POLL_MS 5000                 // GET /rooms/{id}/board this often
+// Live updates: the board long-polls GET /rooms/{id}/board?wait=LONGPOLL_WAIT_S and the
+// backend answers the moment the room's status changes. 0 = plain polling every POLL_MS
+// (fallback if long-held connections misbehave in the simulator).
+#define LONGPOLL_WAIT_S 25           // max 25 (backend limit)
+#define POLL_MS 3000                 // only used when LONGPOLL_WAIT_S is 0
 #define PRESENCE_REPORT_MS 30000     // re-send presence at least this often (< backend stale time)
 #define GHOST_GRACE_SECONDS 60       // demo value; the real rule is 20 min (1200 s)
 #define MIN_WATCH_SECONDS 10         // board must observe the room itself this long before releasing
 #define EMPTY_RELEASE_SECONDS 60     // IN_USE -> FREE after nobody is detected this long
-#define HTTP_TIMEOUT_MS 5000
-#define RETRY_MS 5000                // retry a failed check-in / ghost POST after this
+#define HTTP_TIMEOUT_MS 5000         // for POSTs; the long-poll adds LONGPOLL_WAIT_S on top
+#define RETRY_MS 5000                // retry a failed request after this
 
 // --- Presence input ------------------------------------------------------------------
 // 0 = second push button toggles "presence (simulated sensor)"
@@ -44,7 +48,11 @@
 #define PIN_PRESENCE_BUTTON 3  // D2  "presence (simulated sensor)" button to GND
 #define PIN_PRESENCE_POT 1     // D0/A0 potentiometer wiper (only if PRESENCE_INPUT 1)
 #define PIN_NEOPIXEL 4         // D3  NeoPixel DIN
-#define PIN_I2C_SDA 5          // D4  SSD1306 SDA
-#define PIN_I2C_SCL 6          // D5  SSD1306 SCL
 #define NEOPIXEL_COUNT 1
-#define OLED_I2C_ADDRESS 0x3C
+// ILI9341 TFT monitor (SPI)
+#define PIN_TFT_CS 5           // D4
+#define PIN_TFT_DC 6           // D5
+#define PIN_TFT_RST -1         // -1 = RST wired to 3V3 (D6/D7 are the UART pins, keep them free)
+#define PIN_TFT_SCK 7          // D8
+#define PIN_TFT_MISO 8         // D9 (optional, the sketch never reads from the display)
+#define PIN_TFT_MOSI 9         // D10

@@ -2,7 +2,7 @@
 // running in the Velxio browser simulator. SIMULATED board, not physical hardware.
 //
 // The board senses, decides and responds itself:
-//   FREE -> BOOKED_WAITING   a booking has started (amber, countdown on the display)
+//   FREE -> BOOKED_WAITING   a booking has started (amber, countdown on the monitor)
 //   BOOKED_WAITING -> IN_USE presence detected or "I'm here" pressed (blue, POST check-in)
 //   BOOKED_WAITING -> GHOST_RELEASED  grace period over, nobody seen (amber blink, POST ghost)
 //   IN_USE -> FREE           booking ended, or nobody detected for EMPTY_RELEASE_SECONDS
@@ -10,19 +10,24 @@
 // No sensor input or backend unreachable: keep the last known state, never send a
 // ghost decision. The backend only stores and serves data (docs/velxio-board.md).
 //
-// Libraries: WiFi, HTTPClient, WiFiClientSecure (core), ArduinoJson 7.x,
-// Adafruit NeoPixel, Adafruit GFX, Adafruit SSD1306.
+// Live updates: a separate FreeRTOS task long-polls
+//   GET /api/v1/rooms/{id}/board?wait=LONGPOLL_WAIT_S&version=<last version>
+// and the backend answers the moment the room's status changes. loop() keeps
+// reading buttons, running the state machine and drawing the ILI9341 monitor.
+//
+// Libraries: WiFi, HTTPClient, WiFiClientSecure, SPI (core), ArduinoJson 7.x,
+// Adafruit NeoPixel, Adafruit GFX, Adafruit ILI9341.
 
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WiFiClient.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
-#include <Wire.h>
+#include <SPI.h>
 #include <ArduinoJson.h>
 #include <Adafruit_NeoPixel.h>
 #include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
+#include <Adafruit_ILI9341.h>
 
 #if __has_include("config.h")
 #include "config.h"
@@ -52,10 +57,12 @@ struct Button {
 };
 
 struct BoardData {
-  bool valid;               // at least one successful poll
-  unsigned long fetchedAt;  // millis() of the last successful poll
+  bool valid;               // at least one successful response
+  unsigned long fetchedAt;  // millis() of the last successful response
+  String version;           // backend's view version (changes on every status change)
   String roomName;
   String bookingState;      // available | taken | ghosted
+  String statusText;        // backend room status, e.g. "Booked, nobody here yet"
   bool hasCurrent;
   long curId;
   String curTitle;
@@ -73,21 +80,32 @@ struct BoardData {
 // Globals
 // ---------------------------------------------------------------------------
 
-const unsigned long STALE_DATA_MS = 3UL * POLL_MS + 5000UL;  // older data = don't trust
+// No response for this long = don't trust the data (long-poll answers at least
+// every LONGPOLL_WAIT_S seconds, plain polling every POLL_MS).
+const unsigned long STALE_DATA_MS =
+    LONGPOLL_WAIT_S > 0 ? (LONGPOLL_WAIT_S + 20) * 1000UL : 3UL * POLL_MS + 5000UL;
 const unsigned long DEBOUNCE_MS = 30;
+const uint16_t LONGPOLL_TIMEOUT_MS = (LONGPOLL_WAIT_S + 10) * 1000;
 
 Adafruit_NeoPixel pixels(NEOPIXEL_COUNT, PIN_NEOPIXEL, NEO_GRB + NEO_KHZ800);
-Adafruit_SSD1306 display(128, 64, &Wire, -1);
-bool displayOk = false;
+Adafruit_ILI9341 tft(PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
 
-WiFiClientSecure secureClient;
-WiFiClient plainClient;
+// One TLS client per task: loop() POSTs while the network task holds the long-poll.
+WiFiClientSecure loopSecure;
+WiFiClient loopPlain;
 
 Button checkinButton = {PIN_CHECKIN_BUTTON, false, false, 0, false};
 Button presenceButton = {PIN_PRESENCE_BUTTON, false, false, 0, false};
 bool simulatedPresenceOn = false;  // toggled by the presence button
 
-BoardData board;
+// Written by the network task under boardMutex; loop() copies it into `board`.
+SemaphoreHandle_t boardMutex;
+BoardData sharedBoard;
+volatile uint32_t sharedUpdates = 0;
+volatile bool backendOk = false;
+
+BoardData board;  // loop()'s copy
+uint32_t seenUpdates = 0;
 RoomState state = ST_FREE;
 
 long trackedBookingId = -1;      // booking the current state is about
@@ -101,16 +119,17 @@ bool checkinPending = false;
 unsigned long lastCheckinTry = 0;
 unsigned long lastGhostTry = 0;
 
-unsigned long lastPoll = 0;
-bool backendOk = false;
-int lastHttpCode = 0;
-
 Presence lastReportedPresence = PRESENCE_UNKNOWN;
 unsigned long lastPresenceReport = 0;
 bool ingestRejectedLogged = false;
 
 unsigned long lastWifiAttempt = 0;
-unsigned long lastDisplay = 0;
+
+// Monitor: each region is redrawn only when its text changes (no flicker).
+String drawnBanner = "";
+String drawnBody = "";
+String drawnFooter = "";
+unsigned long lastFooterCheck = 0;
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -202,15 +221,15 @@ void ensureWifi() {
 }
 
 // Returns the HTTP status code, or a negative number on a connection error.
-int httpRequest(const char* method, const String& path, const String& body, String& response) {
+int httpRequest(WiFiClientSecure& secure, WiFiClient& plain, const char* method,
+                const String& path, const String& body, String& response, uint16_t timeoutMs) {
   response = "";
   if (WiFi.status() != WL_CONNECTED) return -100;
   String url = String(BACKEND_URL) + path;
   HTTPClient http;
-  bool started = url.startsWith("https://") ? http.begin(secureClient, url)
-                                            : http.begin(plainClient, url);
+  bool started = url.startsWith("https://") ? http.begin(secure, url) : http.begin(plain, url);
   if (!started) return -101;
-  http.setTimeout(HTTP_TIMEOUT_MS);
+  http.setTimeout(timeoutMs);
   http.addHeader("X-Ingest-Token", INGEST_TOKEN);
   int code;
   if (strcmp(method, "GET") == 0) {
@@ -221,47 +240,92 @@ int httpRequest(const char* method, const String& path, const String& body, Stri
   }
   if (code > 0) response = http.getString();
   http.end();
-  lastHttpCode = code;
   return code;
 }
 
-void pollBackend() {
-  String response;
-  int code = httpRequest("GET", String("/api/v1/rooms/") + ROOM_ID + "/board", "", response);
-  if (code != 200) {
-    if (backendOk) Serial.printf("[net] board poll failed (%d); keeping last state\n", code);
-    backendOk = false;
-    return;
-  }
+bool parseBoard(const String& json, BoardData& out) {
   JsonDocument doc;
-  DeserializationError err = deserializeJson(doc, response);
+  DeserializationError err = deserializeJson(doc, json);
   if (err) {
     Serial.printf("[net] bad JSON from backend: %s\n", err.c_str());
-    backendOk = false;
-    return;
+    return false;
   }
-  board.roomName = (const char*)(doc["room_name"] | ROOM_ID);
-  board.bookingState = (const char*)(doc["booking_state"] | "available");
-  board.checkedIn = doc["checked_in"] | false;
-  board.secondsSinceStart = doc["seconds_since_start"] | -1L;
+  out.version = (const char*)(doc["version"] | "");
+  out.roomName = (const char*)(doc["room_name"] | ROOM_ID);
+  out.bookingState = (const char*)(doc["booking_state"] | "available");
+  out.statusText = (const char*)(doc["status_text"] | "");
+  out.checkedIn = doc["checked_in"] | false;
+  out.secondsSinceStart = doc["seconds_since_start"] | -1L;
 
   JsonVariant cur = doc["current_booking"];
-  board.hasCurrent = !cur.isNull();
-  board.curId = board.hasCurrent ? (long)(cur["id"] | -1L) : -1L;
-  board.curTitle = (const char*)(cur["title"] | "");
-  board.curBy = (const char*)(cur["booked_by"] | "");
-  board.curStart = (const char*)(cur["start_local"] | "");
-  board.curEnd = (const char*)(cur["end_local"] | "");
+  out.hasCurrent = !cur.isNull();
+  out.curId = out.hasCurrent ? (long)(cur["id"] | -1L) : -1L;
+  out.curTitle = (const char*)(cur["title"] | "");
+  out.curBy = (const char*)(cur["booked_by"] | "");
+  out.curStart = (const char*)(cur["start_local"] | "");
+  out.curEnd = (const char*)(cur["end_local"] | "");
 
   JsonVariant nxt = doc["next_booking"];
-  board.hasNext = !nxt.isNull();
-  board.nextTitle = (const char*)(nxt["title"] | "");
-  board.nextStart = (const char*)(nxt["start_local"] | "");
+  out.hasNext = !nxt.isNull();
+  out.nextTitle = (const char*)(nxt["title"] | "");
+  out.nextStart = (const char*)(nxt["start_local"] | "");
 
-  board.valid = true;
-  board.fetchedAt = millis();
-  if (!backendOk) Serial.println("[net] backend reachable");
-  backendOk = true;
+  out.valid = true;
+  out.fetchedAt = millis();
+  return true;
+}
+
+// FreeRTOS task: keeps one long-poll open; the backend answers when the room changes.
+void networkTask(void* unused) {
+  (void)unused;
+  WiFiClientSecure secure;
+  secure.setInsecure();  // DEMO ONLY, see setup()
+  WiFiClient plain;
+  String version = "";
+  const String basePath = String("/api/v1/rooms/") + ROOM_ID + "/board";
+
+  for (;;) {
+    if (WiFi.status() != WL_CONNECTED) {
+      vTaskDelay(pdMS_TO_TICKS(500));
+      continue;
+    }
+    String path = basePath;
+    if (LONGPOLL_WAIT_S > 0 && version.length() > 0) {
+      path += String("?wait=") + LONGPOLL_WAIT_S + "&version=" + version;
+    }
+    String response;
+    int code = httpRequest(secure, plain, "GET", path, "", response,
+                           LONGPOLL_WAIT_S > 0 ? LONGPOLL_TIMEOUT_MS : HTTP_TIMEOUT_MS);
+    BoardData fresh;
+    if (code == 200 && parseBoard(response, fresh)) {
+      if (fresh.version != version) {
+        Serial.printf("[live] room status update v%s: %s\n", fresh.version.c_str(),
+                      fresh.statusText.c_str());
+      }
+      version = fresh.version;
+      xSemaphoreTake(boardMutex, portMAX_DELAY);
+      sharedBoard = fresh;
+      sharedUpdates++;
+      xSemaphoreGive(boardMutex);
+      if (!backendOk) Serial.println("[net] backend reachable, live link open");
+      backendOk = true;
+      if (LONGPOLL_WAIT_S == 0) vTaskDelay(pdMS_TO_TICKS(POLL_MS));
+    } else {
+      if (backendOk) Serial.printf("[net] board request failed (%d); keeping last state\n", code);
+      backendOk = false;
+      version = "";  // ask for the full view again once the backend is back
+      vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
+    }
+  }
+}
+
+// Copy the network task's latest data into loop()'s `board` (only when it changed).
+void takeBoardUpdate() {
+  if (sharedUpdates == seenUpdates) return;
+  xSemaphoreTake(boardMutex, portMAX_DELAY);
+  board = sharedBoard;
+  seenUpdates = sharedUpdates;
+  xSemaphoreGive(boardMutex);
 }
 
 void reportPresence(const PresenceReading& p) {
@@ -279,7 +343,8 @@ void reportPresence(const PresenceReading& p) {
                 ",\"device_id\":\"" + DEVICE_ID + "\"}";
   String response;
   lastPresenceReport = millis();
-  int code = httpRequest("POST", "/api/v1/sensors/readings", body, response);
+  int code = httpRequest(loopSecure, loopPlain, "POST", "/api/v1/sensors/readings", body,
+                         response, HTTP_TIMEOUT_MS);
   if (code == 201) {
     lastReportedPresence = p.state;
   } else if (code == 409 && !ingestRejectedLogged) {
@@ -294,7 +359,7 @@ void reportPresence(const PresenceReading& p) {
 int postBookingEvent(long bookingId, const char* event) {
   String response;
   String path = String("/api/v1/bookings/") + String(bookingId) + "/" + event;
-  int code = httpRequest("POST", path, "", response);
+  int code = httpRequest(loopSecure, loopPlain, "POST", path, "", response, HTTP_TIMEOUT_MS);
   Serial.printf("[event] %s booking %ld -> HTTP %d\n", event, bookingId, code);
   return code;
 }
@@ -305,8 +370,8 @@ int postBookingEvent(long bookingId, const char* event) {
 
 long graceRemainingMs() {
   if (board.secondsSinceStart < 0) return GHOST_GRACE_SECONDS * 1000L;
-  long atPoll = (GHOST_GRACE_SECONDS - board.secondsSinceStart) * 1000L;
-  return atPoll - (long)(millis() - board.fetchedAt);
+  long atResponse = (GHOST_GRACE_SECONDS - board.secondsSinceStart) * 1000L;
+  return atResponse - (long)(millis() - board.fetchedAt);
 }
 
 void startWaiting(long bookingId, const char* why) {
@@ -372,10 +437,9 @@ void runWaiting(bool fresh, const PresenceReading& p, bool checkinPressed) {
   if (code == 200) {
     ghostedBookingId = trackedBookingId;
     setState(ST_GHOST_RELEASED, "grace period over, nobody came");
-  } else if (code == 409) {
-    lastPoll = 0;  // backend disagrees (e.g. checked in elsewhere): re-sync now
   }
-  // network error: stay in BOOKED_WAITING and retry after RETRY_MS
+  // 409: the backend disagrees (e.g. checked in elsewhere); the live update re-syncs us.
+  // Network error: stay in BOOKED_WAITING and retry after RETRY_MS.
 }
 
 void runInUse(bool fresh, const PresenceReading& p) {
@@ -413,8 +477,34 @@ void runReleased(bool fresh) {
 }
 
 // ---------------------------------------------------------------------------
-// Outputs
+// Outputs: NeoPixel + ILI9341 monitor (320x240, landscape)
 // ---------------------------------------------------------------------------
+
+uint16_t bannerColor(const PresenceReading& p) {
+  switch (state) {
+    case ST_FREE: return ILI9341_DARKGREEN;
+    case ST_BOOKED_WAITING: return tft.color565(230, 120, 0);  // amber
+    case ST_IN_USE: return p.state == PRESENCE_NONE ? ILI9341_RED : ILI9341_BLUE;
+    case ST_GHOST_RELEASED: return tft.color565(230, 120, 0);
+  }
+  return ILI9341_BLACK;
+}
+
+String bannerText(const PresenceReading& p) {
+  switch (state) {
+    case ST_FREE: return "FREE";
+    case ST_BOOKED_WAITING: {
+      long left = graceRemainingMs() / 1000;
+      if (left < 0) left = 0;
+      char buf[24];
+      snprintf(buf, sizeof(buf), "WAITING %ld:%02ld", left / 60, left % 60);
+      return String(buf);
+    }
+    case ST_IN_USE: return p.state == PRESENCE_NONE ? "TAKEN (empty)" : "IN USE";
+    case ST_GHOST_RELEASED: return "RELEASED";
+  }
+  return "";
+}
 
 void updateLed(const PresenceReading& p) {
   uint32_t color;
@@ -434,40 +524,79 @@ void updateLed(const PresenceReading& p) {
   pixels.show();
 }
 
-void updateDisplay(const PresenceReading& p) {
-  if (!displayOk || millis() - lastDisplay < 250) return;
-  lastDisplay = millis();
-  display.clearDisplay();
-  display.setTextSize(1);
-  display.setTextColor(SSD1306_WHITE);
-  display.setCursor(0, 0);
-  display.println(shorten(board.valid ? board.roomName : String(ROOM_ID), 21));
+void drawBanner(const PresenceReading& p) {
+  String text = bannerText(p);
+  uint16_t color = bannerColor(p);
+  String key = text + "|" + String(color);
+  if (key == drawnBanner) return;
+  drawnBanner = key;
+  tft.fillRect(0, 0, 320, 56, color);
+  tft.setTextColor(ILI9341_WHITE);
+  tft.setTextSize(4);
+  tft.setCursor(10, 14);
+  tft.print(text);
+}
 
-  switch (state) {
-    case ST_FREE: display.println("FREE"); break;
-    case ST_BOOKED_WAITING: {
-      long left = graceRemainingMs() / 1000;
-      if (left < 0) left = 0;
-      display.printf("WAITING  %ld:%02ld\n", left / 60, left % 60);
-      break;
-    }
-    case ST_IN_USE: display.println(p.state == PRESENCE_NONE ? "TAKEN (empty now)" : "IN USE"); break;
-    case ST_GHOST_RELEASED: display.println("RELEASED - no-show"); break;
-  }
+void drawBody() {
+  String room = shorten(board.valid ? board.roomName : String(ROOM_ID), 26);
+  String status = board.valid ? shorten(board.statusText, 26) : String("waiting for backend...");
+  String now = board.hasCurrent ? shorten(board.curTitle, 26) : String("No current booking");
+  String when = board.hasCurrent ? shorten(board.curStart + "-" + board.curEnd + "  " + board.curBy, 26)
+                                 : String("");
+  String next = board.hasNext ? shorten("Next " + board.nextStart + " " + board.nextTitle, 26)
+                              : String("Next: -");
+  String key = room + "|" + status + "|" + now + "|" + when + "|" + next;
+  if (key == drawnBody) return;
+  drawnBody = key;
 
-  if (board.hasCurrent) {
-    display.println(shorten(board.curTitle, 21));
-    display.println(shorten(board.curStart + "-" + board.curEnd + " " + board.curBy, 21));
-  } else {
-    display.println("No current booking");
-    display.println("");
-  }
-  if (board.hasNext) display.println(shorten("Next " + board.nextStart + " " + board.nextTitle, 21));
-  else display.println("Next: -");
-  display.printf("Presence: %s\n", presenceName(p.state));
-  display.println(backendOk ? "Backend OK" : "Offline: keep state");
-  display.println("SIMULATED board");
-  display.display();
+  tft.fillRect(0, 56, 320, 148, ILI9341_BLACK);
+  tft.setTextSize(2);
+  tft.setTextColor(ILI9341_WHITE);
+  tft.setCursor(6, 64);
+  tft.print(room);
+
+  tft.setTextSize(1);
+  tft.setTextColor(ILI9341_LIGHTGREY);
+  tft.setCursor(6, 90);
+  tft.print("ROOM STATUS (live from backend)");
+  tft.setTextSize(2);
+  tft.setTextColor(ILI9341_YELLOW);
+  tft.setCursor(6, 102);
+  tft.print(status);
+
+  tft.setTextColor(ILI9341_WHITE);
+  tft.setCursor(6, 130);
+  tft.print(now);
+  tft.setCursor(6, 152);
+  tft.print(when);
+  tft.setTextColor(ILI9341_LIGHTGREY);
+  tft.setCursor(6, 178);
+  tft.print(next);
+}
+
+void drawFooter(const PresenceReading& p) {
+  if (millis() - lastFooterCheck < 500) return;
+  lastFooterCheck = millis();
+  unsigned long age = board.valid ? (millis() - board.fetchedAt) / 1000 : 0;
+  String line1 = String("Presence: ") + presenceName(p.state) + "   Checked in: " +
+                 (board.checkedIn ? "yes" : "no");
+  String line2 = backendOk ? String("Live link OK  v") + board.version + "  (" + age + "s)"
+                           : String("Backend offline: keeping last state");
+  String key = line1 + "|" + line2;
+  if (key == drawnFooter) return;
+  drawnFooter = key;
+
+  tft.fillRect(0, 204, 320, 36, ILI9341_BLACK);
+  tft.setTextSize(1);
+  tft.setTextColor(ILI9341_WHITE);
+  tft.setCursor(6, 206);
+  tft.print(line1);
+  tft.setTextColor(backendOk ? ILI9341_GREEN : ILI9341_RED);
+  tft.setCursor(6, 218);
+  tft.print(line2);
+  tft.setTextColor(ILI9341_ORANGE);
+  tft.setCursor(6, 230);
+  tft.print("SIMULATED board (Velxio) - not hardware");
 }
 
 // ---------------------------------------------------------------------------
@@ -478,7 +607,8 @@ void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.println("[boot] Smart Campus room board (SIMULATED XIAO ESP32-S3, Velxio)");
-  Serial.printf("[boot] room=%s grace=%ds poll=%dms\n", ROOM_ID, GHOST_GRACE_SECONDS, POLL_MS);
+  Serial.printf("[boot] room=%s grace=%ds long-poll=%ds\n", ROOM_ID, GHOST_GRACE_SECONDS,
+                LONGPOLL_WAIT_S);
 
   pinMode(PIN_CHECKIN_BUTTON, INPUT_PULLUP);
   pinMode(PIN_PRESENCE_BUTTON, INPUT_PULLUP);
@@ -491,19 +621,25 @@ void setup() {
   pixels.clear();
   pixels.show();
 
-  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
-  displayOk = display.begin(SSD1306_SWITCHCAPVCC, OLED_I2C_ADDRESS);
-  if (!displayOk) Serial.println("[boot] no SSD1306 display found; serial log only");
+  SPI.begin(PIN_TFT_SCK, PIN_TFT_MISO, PIN_TFT_MOSI, PIN_TFT_CS);
+  tft.begin();
+  tft.setRotation(1);  // landscape 320x240
+  tft.fillScreen(ILI9341_BLACK);
 
   // DEMO ONLY: accept any TLS certificate (the cloudflared quick-tunnel URL changes
   // every run). This disables server authentication - never use it in production.
-  secureClient.setInsecure();
+  loopSecure.setInsecure();
 
   board.valid = false;
   board.hasCurrent = false;
   board.hasNext = false;
   board.secondsSinceStart = -1;
+  sharedBoard = board;
+
+  boardMutex = xSemaphoreCreateMutex();
   ensureWifi();
+  // 16 KB stack: TLS + JSON parsing need more than the default.
+  xTaskCreatePinnedToCore(networkTask, "boardLink", 16384, NULL, 1, NULL, 0);
 }
 
 void loop() {
@@ -513,10 +649,7 @@ void loop() {
   bool checkinPressed = takePress(checkinButton);
   PresenceReading p = read_presence();
 
-  if (lastPoll == 0 || millis() - lastPoll >= (unsigned long)POLL_MS) {
-    lastPoll = millis();
-    pollBackend();
-  }
+  takeBoardUpdate();
   // Stale or missing backend data: the run* functions keep the last known state.
   bool fresh = dataFresh();
 
@@ -532,6 +665,8 @@ void loop() {
 
   reportPresence(p);
   updateLed(p);
-  updateDisplay(p);
+  drawBanner(p);
+  drawBody();
+  drawFooter(p);
   delay(20);
 }

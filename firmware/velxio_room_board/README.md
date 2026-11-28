@@ -5,7 +5,12 @@ Arduino sketch for a **Seeed XIAO ESP32-S3** (Arduino-ESP32 core **3.x**) that r
 stored as `source: "simulated_board"` and the UI says "Simulated board (Velxio)".
 
 The room logic runs **on the board**: it reads presence, decides whether the booked person came,
-and shows the result (NeoPixel, OLED, serial log). The backend only stores and serves data.
+and shows the result (NeoPixel, ILI9341 monitor, serial log). The backend only stores and serves data.
+
+**Live updates:** a FreeRTOS task (`networkTask`) long-polls
+`GET /api/v1/rooms/{id}/board?wait=LONGPOLL_WAIT_S&version=<v>`; the backend answers as soon as the room's
+status changes, and `loop()` copies the new data (under a mutex) to the state machine and the monitor.
+`LONGPOLL_WAIT_S 0` falls back to plain polling every `POLL_MS`.
 Full demo steps, wiring and troubleshooting: [docs/velxio-board.md](../../docs/velxio-board.md).
 
 > **Not compiled or run by the author.** No Arduino toolchain or Velxio was available while
@@ -26,10 +31,10 @@ single-file editor still compiles. Never commit real values in either file.
 
 | Library | Notes |
 |---|---|
-| `WiFi`, `WiFiClient`, `WiFiClientSecure`, `HTTPClient`, `Wire` | part of the Arduino-ESP32 core |
+| `WiFi`, `WiFiClient`, `WiFiClientSecure`, `HTTPClient`, `SPI` | part of the Arduino-ESP32 core (FreeRTOS too) |
 | **ArduinoJson 7.x** (Benoit Blanchon) | uses the v7 `JsonDocument` API; v6 will NOT compile |
 | **Adafruit NeoPixel** | 1 pixel |
-| **Adafruit GFX Library** + **Adafruit SSD1306** | 128×64 I²C OLED at `0x3C` |
+| **Adafruit GFX Library** + **Adafruit ILI9341** | 320×240 SPI TFT monitor (landscape) |
 
 No `ledcSetup` / `ledcAttachPin` (removed in core 3.x). No PIR or camera (not verified in Velxio):
 presence comes from a button or a potentiometer behind `read_presence()`.
@@ -39,7 +44,7 @@ presence comes from a button or a potentiometer behind `read_presence()`.
 | State | NeoPixel | Enter when |
 |---|---|---|
 | `FREE` | green | no current booking; booking ended; nobody detected for `EMPTY_RELEASE_SECONDS` |
-| `BOOKED_WAITING` | amber | a booking has started and nobody checked in. Countdown on the OLED |
+| `BOOKED_WAITING` | amber | a booking has started and nobody checked in. Countdown on the monitor |
 | `IN_USE` | blue (red = checked in, but empty right now) | presence detected or "I'm here" pressed → `POST /check-in` |
 | `GHOST_RELEASED` | amber blinking | grace period over, nobody seen → `POST /ghost` |
 
