@@ -106,6 +106,36 @@ class RoomStatus(BaseModel):
     measured_at: datetime | None = None
 
 
+class StaffNotificationStatus(StrEnum):
+    """Whether campus staff were told about a possible unattended item."""
+
+    SENT = "sent"
+    NOT_SENT = "not_sent"
+    FAILED = "failed"
+
+
+class ItemCollectionStatus(StrEnum):
+    """Whether the item was physically taken to Lost & Found. Independent of notification."""
+
+    NOT_COLLECTED = "not_collected"
+    COLLECTED = "collected"
+
+
+class LostItemReport(BaseModel):
+    """A possible unattended item. The report never names what the object is."""
+
+    id: str
+    room_id: str
+    room_name: str
+    detected_at: datetime
+    description: str = Field(max_length=240)
+    staff_notification_status: StaffNotificationStatus
+    item_collection_status: ItemCollectionStatus
+    collected_at: datetime | None = None
+    collection_location: str | None = Field(default=None, max_length=120)
+    related_booking_end: datetime | None = None
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=500)
 
