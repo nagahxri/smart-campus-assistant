@@ -107,13 +107,14 @@ laptop is set to another one), your name and an optional purpose, then **Book**.
 
 - The dialog lists the room's active bookings for the chosen day, so you can see which slots are taken.
 - `app.js` converts the chosen campus-local time to UTC and sends a normal `POST /api/v1/bookings`;
-  the server's rules (409 on a clash, 422 on bad times, max. 8 h) apply unchanged and their message is shown.
+  the server's rules (409 on a clash, 422 on bad times, max. 5 h) apply unchanged and their message is shown.
 - Your name is remembered in the browser (`localStorage`) for the next booking. It is not a login.
 - Bookings can cross midnight: e.g. start 28.11. 23:00, end 29.11. 01:00. Changing the start date
-  moves the end date along with it. The 8-hour maximum still applies.
+  moves the end date along with it. The 5-hour maximum still applies.
 
 ## Not included (yet)
 
 - **No login.** `booked_by` is whatever the client sends, and anyone can cancel any booking. That's fine for
   the demo; real use needs authentication.
-- No recurring bookings, no maximum bookings per user. A single booking is limited to 8 hours.
+- No recurring bookings, no maximum bookings per user. A single booking is limited to **5 hours** (`MAX_BOOKING_HOURS` in
+  `app/models/schemas.py`); longer requests get "5 hours is the maximum for one booking session."

@@ -320,6 +320,11 @@ async function submitBooking(event) {
     );
     return;
   }
+  const maxHours = window.MAX_BOOKING_HOURS;
+  if (maxHours && end - start > maxHours * 3600 * 1000) {
+    showBookingMessage(`${maxHours} hours is the maximum for one booking session.`, "error");
+    return;
+  }
   if (end <= new Date()) {
     showBookingMessage("That time is already over – pick a slot in the future.", "error");
     return;

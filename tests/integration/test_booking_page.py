@@ -90,3 +90,38 @@ def test_booking_across_midnight_is_saved(client):
     assert created.status_code == 201
     assert created.json()["start"].startswith(start.date().isoformat())
     assert created.json()["end"].startswith((start + timedelta(days=1)).date().isoformat())
+
+
+def booking_lasting(duration: timedelta) -> dict:
+    start = (datetime.now(UTC) + timedelta(hours=1)).replace(second=0, microsecond=0)
+    return {
+        "room_id": "STUR01",
+        "booked_by": "lena",
+        "start": as_js_iso(start),
+        "end": as_js_iso(start + duration),
+    }
+
+
+def test_booking_of_exactly_five_hours_is_allowed(client):
+    response = client.post("/api/v1/bookings", json=booking_lasting(timedelta(hours=5)))
+
+    assert response.status_code == 201
+
+
+def test_booking_longer_than_five_hours_is_refused_with_message(client):
+    body = booking_lasting(timedelta(hours=5, minutes=1))
+
+    response = client.post("/api/v1/bookings", json=body)
+
+    assert response.status_code == 422
+    messages = [error["msg"] for error in response.json()["detail"]]
+    assert any("5 hours is the maximum for one booking session." in m for m in messages)
+    saved = client.get("/api/v1/bookings", params={"room_id": "STUR01"}).json()
+    assert saved == []  # nothing was saved
+
+
+def test_page_shows_and_passes_the_five_hour_limit(client):
+    html = client.get("/").text
+
+    assert "Max. 5 hours per booking." in html
+    assert "window.MAX_BOOKING_HOURS = 5;" in html

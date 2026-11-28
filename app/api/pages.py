@@ -6,6 +6,7 @@ from fastapi.responses import HTMLResponse
 from app.api.deps import get_sensor_adapter, get_settings_dep
 from app.core.config import PROJECT_ROOT, Settings
 from app.hardware.base import SensorAdapter
+from app.models.schemas import MAX_BOOKING_HOURS
 
 router = APIRouter(include_in_schema=False)
 
@@ -33,5 +34,6 @@ def index(
             "sensor_mode": sensors.name,
             "timezone": settings.timezone,
             "asset_version": asset_version(),
+            "max_booking_hours": MAX_BOOKING_HOURS,
         },
     )

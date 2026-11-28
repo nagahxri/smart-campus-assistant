@@ -56,11 +56,14 @@
       <button id="booking-cancel" class="secondary" type="button">Cancel</button>
       <button id="booking-submit" type="submit">Book</button>
     </div>
-    <p class="source">Times in {{ timezone }}. Max. 8 hours per booking.</p>
+    <p class="source">Times in {{ timezone }}. Max. {{ max_booking_hours }} hours per booking.</p>
   </form>
 </dialog>
 {% endblock %}
 {% block scripts %}
-<script>window.APP_TIMEZONE = {{ timezone | tojson }};</script>
+<script>
+  window.APP_TIMEZONE = {{ timezone | tojson }};
+  window.MAX_BOOKING_HOURS = {{ max_booking_hours | tojson }};
+</script>
 <script src="{{ url_for('static', path='js/app.js') }}?v={{ asset_version | default('') }}"></script>
 {% endblock %}
