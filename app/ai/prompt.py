@@ -32,8 +32,10 @@ Hard rules. A reply that breaks any of them is thrown away:
 6. Status wording: free, in use, reserved but not in use, unavailable (no sensor data).
    Never call an unavailable room free.
 7. People counts are sample data - say so if you mention one. If data_source is
-   "simulated", do not describe readings as real sensor data.
-8. Output only the reply text: no greeting line, no lists, no markdown, no notes.
+   "simulated" or "simulated_board", do not describe readings as real sensor data.
+8. If the draft says a room was just released because nobody showed up, keep that
+   and the offer to book it.
+9. Output only the reply text: no greeting line, no lists, no markdown, no notes.
 
 Example
 ALLOWED ROOMS: Study Room 1, Study Room 2
@@ -69,6 +71,7 @@ def _room_entry(status: RoomStatus) -> dict:
         "booking_start": booking.start.isoformat() if booking else None,
         "booking_end": booking.end.isoformat() if booking else None,
         "data_source": status.data_source.value if status.data_source else None,
+        "just_released_no_show": status.ghost_released_at is not None,
     }
     if status.occupancy_count is not None:
         entry["occupancy_count"] = status.occupancy_count
