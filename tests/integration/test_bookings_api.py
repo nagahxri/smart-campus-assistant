@@ -57,6 +57,10 @@ def test_booking_feeds_room_status(client):
     # STUR01 is free with nobody present; once booked with nobody there it's a ghost booking.
     booking_id = client.post("/api/v1/bookings", json=booking_body("STUR01")).json()["id"]
     assert client.get("/api/v1/rooms/STUR01").json()["occupancy"] == "ghost_booking"
+    body = client.get("/api/v1/rooms/STUR01").json()
+    assert body["booking_status"] == "booked"
+    assert body["live_occupancy"] == "free"
+    assert body["possible_no_show"] is False
 
     client.delete(f"/api/v1/bookings/{booking_id}")
     assert client.get("/api/v1/rooms/STUR01").json()["occupancy"] == "free"

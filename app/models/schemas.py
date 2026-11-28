@@ -81,6 +81,15 @@ class BookingStatus(StrEnum):
 
     BOOKED = "booked"
     NOT_BOOKED = "not_booked"
+    ENDED = "ended"  # the reservation is over and people are still inside
+
+
+class LiveOccupancy(StrEnum):
+    """Who is physically in the room, from the presence reading only. A booking never sets this."""
+
+    OCCUPIED = "occupied"
+    FREE = "free"
+    UNCERTAIN = "uncertain"
 
 
 class RoomUse(StrEnum):
@@ -101,6 +110,9 @@ class RoomStatus(BaseModel):
     reason: str
     occupancy_count: int | None = None  # sample people count, not a sensor reading
     booking_status: BookingStatus | None = None
+    live_occupancy: LiveOccupancy | None = None
+    possible_no_show: bool = False
+    ended_booking: Booking | None = None
     room_status: RoomUse | None = None
     occupancy_source: str | None = None  # sample label, e.g. Camera; never a booking source
     measured_at: datetime | None = None
@@ -168,8 +180,7 @@ class BookingLifecycle(StrEnum):
 
     ACTIVE = "active"  # the room is reserved for this slot
     CANCELLED = "cancelled"  # the user gave the slot back
-    # Nobody showed up within 20 minutes of the start. Set by the ghost rule,
-    # which is planned but NOT implemented yet (docs/booking.md).
+    # Nobody showed up. The room page can flag this; nothing sets it automatically.
     GHOSTED = "ghosted"
 
 

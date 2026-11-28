@@ -2,14 +2,16 @@
 
 const LABELS = {
   free: "Free",
-  occupied: "In use",
+  occupied: "Occupied",
   ghost_booking: "Reserved / Not in use",
-  unknown: "Unavailable",
-  in_use: "In use",
+  unknown: "Uncertain",
+  in_use: "Occupied",
   reserved_not_in_use: "Reserved / Not in use",
-  unavailable: "Unavailable",
+  unavailable: "Uncertain",
   booked: "Booked",
   not_booked: "Not booked",
+  ended: "Ended",
+  uncertain: "Uncertain",
 };
 
 function el(tag, attrs = {}, text = "") {
@@ -31,36 +33,40 @@ function formatStamp(iso) {
   });
 }
 
-function statusKey(status) {
-  return status.room_status || status.occupancy;
-}
-
 function renderRoom(status) {
   const room = status.room;
-  const key = statusKey(status);
-  const card = el("div", { class: `room status-${key}` });
+  const live = status.live_occupancy || (status.occupancy === "unknown" ? "uncertain" : status.occupancy);
+  const booking = status.booking_status || "not_booked";
+  const card = el("div", { class: `room occ-${live}` });
   card.append(el("h3", {}, room.name));
-  card.append(el("span", { class: `badge status-${key}` }, LABELS[key] || key));
+  card.append(el("p", { class: "meta" }, `Room ID: ${room.id}`));
   if (room.room_type) card.append(el("p", {}, room.room_type));
-  card.append(el("p", { class: "meta" }, `ID ${room.id} · Capacity ${room.capacity}`));
+
+  const states = el("div", { class: "state-row" });
+  states.append(el("span", { class: `badge booking-${booking}` }, `Booking: ${LABELS[booking] || booking}`));
+  states.append(el("span", { class: `badge occ-${live}` }, `Occupancy: ${LABELS[live] || live}`));
+  card.append(states);
+
   if (status.occupancy_count !== null && status.occupancy_count !== undefined) {
-    card.append(el("p", {}, `Occupancy: ${status.occupancy_count} / ${room.capacity}`));
+    card.append(el("p", {}, `Occupancy count: ${status.occupancy_count} / ${room.capacity} (sample)`));
   }
-  if (status.booking_status) {
-    card.append(el("p", {}, `Booking status: ${LABELS[status.booking_status] || status.booking_status}`));
+  const period = status.current_booking || status.ended_booking;
+  if (period) {
+    const label = status.ended_booking && !status.current_booking ? "Ended" : "Booked";
+    card.append(el("p", {}, `${label}: ${period.title} (${formatTime(period.start)}–${formatTime(period.end)})`));
   }
-  if (status.current_booking) {
-    const b = status.current_booking;
-    card.append(el("p", {}, `Booked: ${b.title} (${formatTime(b.start)}–${formatTime(b.end)})`));
+  if (status.reason && status.reason !== "None") {
+    card.append(el("p", { class: "reason" }, status.reason));
   }
   if (status.measured_at) {
     card.append(el("p", { class: "source" }, `Last updated: ${formatStamp(status.measured_at)}`));
   }
-  if (status.occupancy_source) {
+  if (live === "uncertain") {
+    card.append(el("p", { class: "source" }, "Occupancy source: no reading"));
+  } else if (status.data_source === "hardware") {
+    card.append(el("p", { class: "source" }, "Occupancy source: hardware"));
+  } else if (status.occupancy_source) {
     card.append(el("p", { class: "source" }, `Occupancy source: ${status.occupancy_source} (sample data)`));
-  }
-  if (status.reason && status.reason !== "None") {
-    card.append(el("p", { class: "reason" }, status.reason));
   }
   if (room.inventory && room.inventory.length) {
     const details = el("details", { class: "equipment" });

@@ -25,7 +25,10 @@ def test_demo_rooms_show_every_status(client):
     assert by_id["STUR02"]["occupancy"] == "ghost_booking"
     assert by_id["STUR02"]["room_status"] == "reserved_not_in_use"
     assert by_id["STUR02"]["occupancy_count"] == 0
-    assert by_id["STUR02"]["reason"] == ("Room is booked, but no occupants have been detected yet.")
+    assert by_id["STUR02"]["reason"] == "Booked, but no occupants detected yet."
+    assert by_id["STUR02"]["live_occupancy"] == "free"
+    assert by_id["STUR02"]["possible_no_show"] is False
+    assert by_id["LECH31"]["live_occupancy"] == "occupied"
     assert by_id["CLAB01"]["occupancy_count"] == 15
     assert all(r["data_source"] == "simulated" for r in by_id.values())
     assert all("booking_source" not in r for r in rooms)

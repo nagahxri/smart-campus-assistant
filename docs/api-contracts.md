@@ -29,7 +29,9 @@ All JSON uses `snake_case`. Times are ISO-8601 **UTC** (`2026-11-27T17:31:22Z`);
   "data_source": "simulated" | "hardware" | null,
   "reason": "",
   "occupancy_count": 32,                       // sample people count, not a sensor reading
-  "booking_status": "booked" | "not_booked",   // from the calendar only; no booking source field
+  "booking_status": "booked" | "not_booked" | "ended",
+  "live_occupancy": "occupied" | "free" | "uncertain",
+  "possible_no_show": false,
   "room_status": "in_use" | "reserved_not_in_use" | "free" | "unavailable",
   "occupancy_source": "Camera",                // sample label, not hardware
   "measured_at": "2026-11-28T08:00:00Z" }
@@ -38,7 +40,11 @@ All JSON uses `snake_case`. Times are ISO-8601 **UTC** (`2026-11-27T17:31:22Z`);
 Occupancy rules (`app/services/rooms.py::classify`):
 no presence reading → `unknown` (room status `unavailable`); presence ≥ `PRESENCE_THRESHOLD` → `occupied` (`in_use`);
 else booked → `ghost_booking` (`reserved_not_in_use`); else → `free`.
-`booking_status` follows the current booking and is not inferred from `occupancy_count`.
+`live_occupancy` comes only from the presence reading: no reading → `uncertain` (never `free`);
+value ≥ `PRESENCE_THRESHOLD` → `occupied`; otherwise → `free`. A booking does not set it.
+`booking_status` is `booked` during an active reservation, `ended` when that reservation is over
+and people are still detected, otherwise `not_booked`. `possible_no_show` is true only when a
+booking has been empty for longer than `NO_SHOW_GRACE_MINUTES`. The booking row stays `active`.
 There is no booking source field. `occupancy_count` and `occupancy_source` are sample display data.
 
 ## Endpoints

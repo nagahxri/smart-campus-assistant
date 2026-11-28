@@ -84,8 +84,16 @@ button.secondary { background: #e4e7ec; color: var(--text); }
 .badge.status-in_use { background: var(--occupied); }
 .badge.status-ghost_booking,
 .badge.status-reserved_not_in_use { background: var(--ghost); }
-.badge.status-unknown,
-.badge.status-unavailable { background: var(--unknown); }
+.badge.occ-free { background: var(--free); }
+.badge.occ-occupied { background: var(--occupied); }
+.badge.occ-uncertain { background: var(--unknown); }
+.badge.booking-booked,
+.badge.booking-ended { background: var(--ghost); }
+.badge.booking-not_booked { background: var(--unknown); }
+.room.occ-free { border-left-color: var(--free); }
+.room.occ-occupied { border-left-color: var(--occupied); }
+.room.occ-uncertain { border-left-color: var(--unknown); }
+.state-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .source { font-size: 0.75rem; color: var(--muted); }
 
 .lf-list { display: flex; flex-direction: column; gap: 12px; }

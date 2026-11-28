@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     # Empty = ingest endpoint disabled. Set your own value in .env.
     ingest_token: str = ""
     presence_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
+    # Flag a started booking as a possible no-show after this many minutes with nobody
+    # detected. The booking stays active; it is not cancelled or released.
+    no_show_grace_minutes: int = Field(default=20, ge=0)
 
     ai_provider: Literal["rule_based", "ollama"] = "rule_based"
     # Local Ollama server, only for AI_PROVIDER=ollama. No API key needed.
