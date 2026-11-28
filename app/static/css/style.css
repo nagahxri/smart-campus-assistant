@@ -111,3 +111,70 @@ button.secondary { background: #e4e7ec; color: var(--text); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 button:disabled { opacity: 0.6; cursor: wait; }
 @media (max-width: 480px) { .form-grid { grid-template-columns: 1fr; } }
+
+/* --- Rooms / Calendar tabs ------------------------------------------------- */
+.tabs { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid #e4e7ec; }
+.tab {
+  background: none; color: var(--muted); border-radius: 8px 8px 0 0;
+  padding: 8px 14px; border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.tab:hover { color: var(--text); }
+
+/* --- Week calendar ---------------------------------------------------------- */
+.calendar-toolbar { flex-wrap: wrap; margin-bottom: 6px; }
+.calendar-room-label { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+.calendar-room-label select {
+  padding: 8px 10px; font-size: 0.95rem; border: 1px solid #d0d5dd; border-radius: 8px;
+  font-family: inherit; max-width: 60vw;
+}
+.calendar-actions { display: flex; gap: 8px; }
+.legend-booked {
+  display: inline-block; padding: 0 6px; border-radius: 4px;
+  background: rgba(180, 35, 24, 0.14); border-left: 3px solid var(--occupied); color: var(--text);
+}
+.calendar {
+  --hour: 40px;
+  max-height: 560px; overflow: auto; border: 1px solid #e4e7ec; border-radius: 8px;
+  background: var(--card);
+}
+.cal-grid {
+  display: grid; grid-template-columns: 52px repeat(7, minmax(84px, 1fr)); min-width: 640px;
+}
+.cal-head {
+  position: sticky; top: 0; z-index: 3; background: #f9fafb; border-bottom: 1px solid #e4e7ec;
+  padding: 6px 4px; text-align: center; font-size: 0.8rem; font-weight: 600;
+}
+.cal-head.today { color: var(--accent); }
+.cal-head .cal-date { display: block; font-weight: 400; color: var(--muted); }
+.cal-corner { position: sticky; left: 0; z-index: 4; }
+.cal-times {
+  position: sticky; left: 0; z-index: 2; background: var(--card);
+  border-right: 1px solid #e4e7ec;
+}
+.cal-time {
+  height: var(--hour); font-size: 0.7rem; color: var(--muted);
+  text-align: right; padding-right: 6px; transform: translateY(-0.5em);
+}
+.cal-day {
+  position: relative; height: calc(24 * var(--hour)); cursor: pointer;
+  border-left: 1px solid #f0f1f3;
+  background-image: repeating-linear-gradient(
+    to bottom, #eef0f3 0, #eef0f3 1px, transparent 1px, transparent var(--hour));
+}
+.cal-day:hover { background-color: #f6f9fd; }
+.cal-past {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 0; pointer-events: none;
+  background: rgba(16, 24, 40, 0.05);
+}
+.cal-now {
+  position: absolute; left: 0; right: 0; height: 2px; z-index: 2; pointer-events: none;
+  background: var(--accent);
+}
+.cal-booking {
+  position: absolute; left: 3px; right: 3px; z-index: 1; overflow: hidden;
+  padding: 2px 5px; border-radius: 5px; cursor: default;
+  background: rgba(180, 35, 24, 0.14); border-left: 3px solid var(--occupied);
+  font-size: 0.72rem; line-height: 1.25; color: #7a271a;
+}
+.cal-booking strong { display: block; font-weight: 600; }

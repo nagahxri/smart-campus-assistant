@@ -11,12 +11,36 @@
 </section>
 
 <section class="card">
-  <div class="row">
-    <h2>Rooms on this floor</h2>
-    <button id="refresh" class="secondary" type="button">Refresh</button>
+  <div class="tabs" role="tablist" aria-label="View">
+    <button id="tab-rooms" class="tab" type="button" role="tab"
+            aria-selected="true" aria-controls="view-rooms">Rooms on this floor</button>
+    <button id="tab-calendar" class="tab" type="button" role="tab"
+            aria-selected="false" aria-controls="view-calendar">Calendar</button>
   </div>
-  <p class="muted">Times shown in {{ timezone }}. Booking status comes from the calendar. Room status combines that booking with presence. Occupancy counts are sample data, not live sensor readings. Click a room to book it.</p>
-  <div id="rooms" class="rooms"><p class="muted">Loading…</p></div>
+
+  <div id="view-rooms" role="tabpanel" aria-labelledby="tab-rooms">
+    <div class="row">
+      <h2>Rooms on this floor</h2>
+      <button id="refresh" class="secondary" type="button">Refresh</button>
+    </div>
+    <p class="muted">Times shown in {{ timezone }}. Booking status comes from the calendar. Room status combines that booking with presence. Occupancy counts are sample data, not live sensor readings. Click a room to book it.</p>
+    <div id="rooms" class="rooms"><p class="muted">Loading…</p></div>
+  </div>
+
+  <div id="view-calendar" role="tabpanel" aria-labelledby="tab-calendar" hidden>
+    <div class="row calendar-toolbar">
+      <label class="calendar-room-label">Room
+        <select id="calendar-room"></select>
+      </label>
+      <div class="calendar-actions">
+        <button id="calendar-book" type="button">Book this room</button>
+        <button id="calendar-refresh" class="secondary" type="button">Refresh</button>
+      </div>
+    </div>
+    <p class="muted">Next 7 days in {{ timezone }}.
+      <span class="legend-booked">Booked</span> slots are taken. Click a free spot to book it.</p>
+    <div id="calendar" class="calendar" aria-live="polite"><p class="muted">Loading…</p></div>
+  </div>
 </section>
 
 <dialog id="booking-dialog" class="booking-dialog" aria-labelledby="booking-heading">

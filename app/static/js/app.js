@@ -270,9 +270,10 @@ async function loadDayBookings() {
   }
 }
 
-function openBooking(room) {
+// `preset` (optional, from the calendar): {startDate, start, endDate, end}.
+function openBooking(room, preset = null) {
   bookingRoom = room;
-  const slot = defaultSlot();
+  const slot = { ...defaultSlot(), ...(preset || {}) };
   document.getElementById("booking-heading").textContent = `Book ${room.name}`;
   document.getElementById("booking-room-info").textContent =
     `${room.id} · ${room.building}, floor ${room.floor} · ${room.capacity} seats`;
@@ -357,6 +358,7 @@ async function submitBooking(event) {
     );
     loadDayBookings();
     loadRooms();
+    if (currentView() === "calendar") loadCalendar();
   } catch (err) {
     showBookingMessage(`Could not book: ${err.message}`, "error");
   } finally {
@@ -396,7 +398,209 @@ document.getElementById("booking-dialog").addEventListener("click", (event) => {
   if (!inside) closeBooking();
 });
 
+// --- Rooms / Calendar tabs -------------------------------------------------------
+// The chosen view lives in the URL hash (#calendar), so a reload keeps it.
+
+function currentView() {
+  return window.location.hash === "#calendar" ? "calendar" : "rooms";
+}
+
+function showView(view) {
+  const isCalendar = view === "calendar";
+  document.getElementById("view-rooms").hidden = isCalendar;
+  document.getElementById("view-calendar").hidden = !isCalendar;
+  document.getElementById("tab-rooms").setAttribute("aria-selected", String(!isCalendar));
+  document.getElementById("tab-calendar").setAttribute("aria-selected", String(isCalendar));
+  if (isCalendar) loadCalendar();
+}
+
+function switchView(view) {
+  const hash = view === "calendar" ? "#calendar" : "#rooms";
+  if (window.location.hash !== hash) history.replaceState(null, "", hash);
+  showView(view);
+}
+
+// --- Week calendar ------------------------------------------------------------------
+// One room, 7 days from today, 00:00-24:00 in campus time. Active bookings are
+// light-red blocks from their start to their end (split at midnight). Clicking a
+// free spot opens the booking dialog pre-filled with that day and half hour.
+
+const CALENDAR_DAYS = 7;
+const HOUR_PX = 40; // keep in sync with --hour in style.css
+const ROOM_STORAGE_KEY = "campus.calendarRoom";
+let calendarRooms = []; // Room objects, in the API's order
+let calendarScrolled = false; // scroll to the morning only on the first render
+
+function todayInCampus() {
+  const p = zonedParts(new Date(), window.APP_TIMEZONE);
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
+}
+
+// Minutes since midnight (campus time) of a moment.
+function campusMinutes(date) {
+  const p = zonedParts(date, window.APP_TIMEZONE);
+  return p.hour * 60 + p.minute;
+}
+
+function dayLabel(dateStr) {
+  const noon = new Date(`${dateStr}T12:00:00Z`);
+  const weekday = noon.toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
+  const [, m, d] = dateStr.split("-");
+  return { weekday, date: `${d}.${m}.` };
+}
+
+const toTime = (mins) => `${pad(Math.floor(mins / 60) % 24)}:${pad(mins % 60)}`;
+
+function selectedCalendarRoom() {
+  const id = document.getElementById("calendar-room").value;
+  return calendarRooms.find((room) => room.id === id) || null;
+}
+
+async function loadCalendarRooms() {
+  const select = document.getElementById("calendar-room");
+  const res = await fetch("/api/v1/rooms");
+  if (!res.ok) throw new Error(await errorText(res));
+  calendarRooms = (await res.json()).map((status) => status.room);
+  let saved = "";
+  try { saved = localStorage.getItem(ROOM_STORAGE_KEY) || ""; } catch { /* blocked */ }
+  const keep = select.value || saved;
+  select.replaceChildren(...calendarRooms.map((room) =>
+    el("option", { value: room.id }, `${room.name} (${room.id}, ${room.capacity} seats)`)));
+  if (calendarRooms.some((room) => room.id === keep)) select.value = keep;
+}
+
+async function loadCalendar() {
+  const box = document.getElementById("calendar");
+  try {
+    if (!calendarRooms.length) await loadCalendarRooms();
+    const room = selectedCalendarRoom();
+    if (!room) {
+      box.replaceChildren(el("p", { class: "muted" }, "No rooms found."));
+      return;
+    }
+    const firstDay = todayInCampus();
+    const days = Array.from({ length: CALENDAR_DAYS }, (_, i) => addDays(firstDay, i));
+    const windowStart = zonedToDate(firstDay, "00:00", window.APP_TIMEZONE);
+    const windowEnd = zonedToDate(addDays(firstDay, CALENDAR_DAYS), "00:00", window.APP_TIMEZONE);
+
+    const params = new URLSearchParams({ room_id: room.id, status: "active" });
+    const res = await fetch(`/api/v1/bookings?${params}`);
+    if (!res.ok) throw new Error(await errorText(res));
+    const bookings = (await res.json()).filter(
+      (b) => new Date(b.start) < windowEnd && new Date(b.end) > windowStart,
+    );
+    renderCalendar(box, room, days, bookings);
+  } catch (err) {
+    box.replaceChildren(el("p", { class: "muted" }, `Could not load the calendar: ${err.message}`));
+  }
+}
+
+function renderCalendar(box, room, days, bookings) {
+  const tz = window.APP_TIMEZONE;
+  const now = new Date();
+  const today = days[0];
+  const grid = el("div", { class: "cal-grid" });
+
+  // Header row: empty corner + one cell per day.
+  grid.append(el("div", { class: "cal-head cal-corner" }));
+  days.forEach((day) => {
+    const label = dayLabel(day);
+    const head = el("div", { class: day === today ? "cal-head today" : "cal-head" }, label.weekday);
+    head.append(el("span", { class: "cal-date" }, day === today ? `${label.date} · today` : label.date));
+    grid.append(head);
+  });
+
+  // Hour labels.
+  const times = el("div", { class: "cal-times" });
+  for (let h = 0; h < 24; h += 1) times.append(el("div", { class: "cal-time" }, h ? `${pad(h)}:00` : ""));
+  grid.append(times);
+
+  // One column per day with its booking blocks.
+  days.forEach((day) => {
+    const column = el("div", { class: "cal-day" });
+    column.dataset.date = day;
+    column.setAttribute("aria-label", `${dayLabel(day).weekday} ${dayLabel(day).date}`);
+    const dayStart = zonedToDate(day, "00:00", tz);
+    const dayEnd = zonedToDate(addDays(day, 1), "00:00", tz);
+
+    if (day === today) {
+      const nowMin = campusMinutes(now);
+      const past = el("div", { class: "cal-past" });
+      past.style.height = `${(nowMin / 60) * HOUR_PX}px`;
+      const line = el("div", { class: "cal-now", title: `Now ${formatTime(now.toISOString())}` });
+      line.style.top = `${(nowMin / 60) * HOUR_PX}px`;
+      column.append(past, line);
+    }
+
+    bookings.forEach((b) => {
+      const start = new Date(b.start);
+      const end = new Date(b.end);
+      const segStart = start > dayStart ? start : dayStart;
+      const segEnd = end < dayEnd ? end : dayEnd;
+      if (segStart >= segEnd) return; // not on this day
+      const top = segStart <= dayStart ? 0 : campusMinutes(segStart);
+      const bottom = segEnd >= dayEnd ? 24 * 60 : campusMinutes(segEnd);
+      const who = b.booked_by ? ` · ${b.booked_by}` : "";
+      const block = el("div", {
+        class: "cal-booking",
+        title: `${b.title}${who}\n${formatRange(b.start, b.end)}`,
+      });
+      block.style.top = `${(top / 60) * HOUR_PX}px`;
+      block.style.height = `${Math.max(((bottom - top) / 60) * HOUR_PX, 16)}px`;
+      block.append(el("strong", {}, `${formatTime(b.start)}–${formatTime(b.end)}`));
+      block.append(el("span", {}, `${b.title}${who}`));
+      block.addEventListener("click", (event) => event.stopPropagation()); // booked: no dialog
+      column.append(block);
+    });
+
+    column.addEventListener("click", (event) => bookFromCalendar(event, room, day));
+    grid.append(column);
+  });
+
+  box.replaceChildren(grid);
+  if (!calendarScrolled) {
+    box.scrollTop = 7 * HOUR_PX; // start the view at 07:00
+    calendarScrolled = true;
+  }
+}
+
+// Click on a free spot -> booking dialog for that half hour (1 hour long).
+function bookFromCalendar(event, room, day) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  let minutes = Math.floor(((event.clientY - rect.top) / HOUR_PX) * 2) * 30;
+  minutes = Math.min(Math.max(minutes, 0), 24 * 60 - 30);
+  if (day === todayInCampus()) {
+    const nowMin = campusMinutes(new Date());
+    if (minutes + 30 <= nowMin) return; // that half hour is already over
+    minutes = Math.max(minutes, Math.ceil((nowMin + 1) / 15) * 15);
+  }
+  const endMinutes = minutes + 60;
+  openBooking(room, {
+    startDate: addDays(day, Math.floor(minutes / (24 * 60))),
+    start: toTime(minutes % (24 * 60)),
+    endDate: addDays(day, Math.floor(endMinutes / (24 * 60))),
+    end: toTime(endMinutes % (24 * 60)),
+  });
+}
+
+document.getElementById("tab-rooms").addEventListener("click", () => switchView("rooms"));
+document.getElementById("tab-calendar").addEventListener("click", () => switchView("calendar"));
+window.addEventListener("hashchange", () => showView(currentView()));
+document.getElementById("calendar-room").addEventListener("change", (event) => {
+  try { localStorage.setItem(ROOM_STORAGE_KEY, event.target.value); } catch { /* blocked */ }
+  loadCalendar();
+});
+document.getElementById("calendar-refresh").addEventListener("click", loadCalendar);
+document.getElementById("calendar-book").addEventListener("click", () => {
+  const room = selectedCalendarRoom();
+  if (room) openBooking(room);
+});
+
 document.getElementById("ask-form").addEventListener("submit", ask);
 document.getElementById("refresh").addEventListener("click", loadRooms);
 loadRooms();
-setInterval(loadRooms, 10000);
+showView(currentView());
+setInterval(() => {
+  loadRooms();
+  if (currentView() === "calendar" && !document.getElementById("booking-dialog").open) loadCalendar();
+}, 10000);
