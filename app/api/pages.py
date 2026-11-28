@@ -4,10 +4,19 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
 from app.api.deps import get_sensor_adapter, get_settings_dep
-from app.core.config import Settings
+from app.core.config import PROJECT_ROOT, Settings
 from app.hardware.base import SensorAdapter
 
 router = APIRouter(include_in_schema=False)
+
+STATIC_DIR = PROJECT_ROOT / "app" / "static"
+ASSETS = (STATIC_DIR / "js" / "app.js", STATIC_DIR / "css" / "style.css")
+
+
+def asset_version() -> str:
+    """Changes whenever app.js or style.css changes. Appended to their URLs (?v=...)
+    so browsers never keep running an old cached script after an update."""
+    return str(max(int(path.stat().st_mtime) for path in ASSETS if path.exists()))
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -24,6 +33,7 @@ def index(
             "sensor_mode": sensors.name,
             "timezone": settings.timezone,
             "page": "rooms",
+            "asset_version": asset_version(),
         },
     )
 
@@ -42,5 +52,6 @@ def lost_found(
             "sensor_mode": sensors.name,
             "timezone": settings.timezone,
             "page": "lost-found",
+            "asset_version": asset_version(),
         },
     )

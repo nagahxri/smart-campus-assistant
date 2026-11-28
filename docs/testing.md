@@ -11,7 +11,7 @@
 | Stop at first failure, verbose | `uv run pytest -x -v` |
 | Lint / format check | `uv run ruff check .` · `uv run ruff format --check .` |
 
-Expected (without the optional AI extra): `31 passed, 1 skipped`. With `uv sync --extra ai`: `32 passed`.
+Expected (without the optional AI extra): `51 passed, 1 skipped`. With `uv sync --extra ai`: `52 passed`.
 The count grows as we add tests; what matters is **0 failed**.
 
 ## Layout
@@ -26,6 +26,8 @@ The count grows as we add tests; what matters is **0 failed**.
 | `tests/unit/test_anthropic_assistant.py` | Claude adapter falls back offline (skipped without `--extra ai`; no network used) |
 | `tests/integration/test_rooms_api.py` | rooms API, simulator control, ingest auth, hardware readings drive status |
 | `tests/integration/test_assistant_api.py` | ask endpoint end to end, validation |
+| `tests/unit/test_booking_service.py` | booking rules: taken/available/ghosted, overlaps, cancel, SQL-injection input, old-DB upgrade |
+| `tests/integration/test_bookings_api.py` | booking endpoints, 409 on conflict, bookings feed room occupancy, validation |
 
 Fixtures (`tests/conftest.py`): `client` (simulated mode), `ingest_client` (ingest mode, no bridge),
 `make_settings(tmp_path, **overrides)`. Every app gets a temporary DB and ignores your `.env`.

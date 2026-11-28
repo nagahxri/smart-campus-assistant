@@ -3,10 +3,11 @@
 Changing a field here affects every team member. Announce it first.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import Self
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 
 class DataSource(StrEnum):
@@ -151,3 +152,65 @@ class AskResponse(BaseModel):
     recommendations: list[Recommendation] = []
     assistant: str  # which assistant implementation answered
     data_sources: list[DataSource] = []
+
+
+# --- Booking -----------------------------------------------------------------
+# See docs/booking.md for the rules and app/services/bookings.py for the SQL.
+
+MAX_BOOKING_DURATION = timedelta(hours=8)
+
+
+class BookingLifecycle(StrEnum):
+    """Lifecycle of one booking row (stored in bookings.status)."""
+
+    ACTIVE = "active"  # the room is reserved for this slot
+    CANCELLED = "cancelled"  # the user gave the slot back
+    # Nobody showed up within 20 minutes of the start. Set by the ghost rule,
+    # which is planned but NOT implemented yet (docs/booking.md).
+    GHOSTED = "ghosted"
+
+
+class RoomState(StrEnum):
+    """A room's booking state for a time window, derived from its bookings."""
+
+    AVAILABLE = "available"  # no booking overlaps -> can be booked
+    TAKEN = "taken"  # an active booking overlaps -> cannot be booked
+    GHOSTED = "ghosted"  # only a ghosted booking overlaps -> released, can be booked
+
+
+class BookingCreate(BaseModel):
+    """Body of POST /api/v1/bookings. Times must include a timezone offset."""
+
+    room_id: str = Field(min_length=1, max_length=64)
+    booked_by: str = Field(min_length=1, max_length=100)
+    title: str = Field(default="Room booking", min_length=1, max_length=200)
+    start: AwareDatetime
+    end: AwareDatetime
+
+    @model_validator(mode="after")
+    def check_times(self) -> Self:
+        if self.end <= self.start:
+            raise ValueError("end must be after start")
+        if self.end - self.start > MAX_BOOKING_DURATION:
+            raise ValueError(f"a booking may last at most {MAX_BOOKING_DURATION}")
+        return self
+
+
+class BookingOut(BaseModel):
+    id: int
+    room_id: str
+    title: str
+    booked_by: str | None = None  # demo bookings have no user
+    start: datetime
+    end: datetime
+    status: BookingLifecycle
+    created: datetime | None = None
+
+
+class RoomAvailability(BaseModel):
+    room_id: str
+    room_name: str
+    capacity: int
+    state: RoomState
+    start: datetime  # the window that was checked
+    end: datetime
