@@ -44,7 +44,7 @@ Health check: http://127.0.0.1:8000/health. Interactive API docs: http://127.0.0
 
 | Task | Command |
 |---|---|
-| Install / update dependencies | `uv sync` (add `--extra ai` for the Claude SDK) |
+| Install / update dependencies | `uv sync` |
 | Run the app | `uv run python -m app` |
 | Run all tests | `uv run pytest` |
 | Lint / auto-fix | `uv run ruff check .` / `uv run ruff check --fix .` |
@@ -68,7 +68,7 @@ Health check: http://127.0.0.1:8000/health. Interactive API docs: http://127.0.0
 | **Ruff** | Linting and formatting in one fast tool |
 | **GitHub Actions** | CI on Ubuntu, Windows and macOS |
 | **Claude Code** | Shared AI-assisted development config in `CLAUDE.md` and `.claude/` |
-| **anthropic** SDK (optional) | Natural-language answers from Claude when `AI_PROVIDER=anthropic` |
+| **Ollama** (optional) | Free, local LLM answers when `AI_PROVIDER=ollama`; no API key, works offline |
 | **PSoC™ Edge E84 / Live Lab** | The presence signal behind the room status (see [hardware docs](docs/hardware-integration.md)) |
 | **Docker** (optional) | `docker/Dockerfile`, in case we need to deploy for the demo |
 
@@ -97,5 +97,5 @@ docker/         optional Dockerfile
 ## Configuration
 
 Copy `.env.example` to `.env` (the setup scripts do this). Important switches:
-`SENSOR_MODE=simulated|ingest`, `SENSOR_FALLBACK_TO_SIMULATION`, `INGEST_TOKEN`, `AI_PROVIDER=rule_based|anthropic`.
+`SENSOR_MODE=simulated|ingest`, `SENSOR_FALLBACK_TO_SIMULATION`, `INGEST_TOKEN`, `AI_PROVIDER=rule_based|ollama`.
 **Never commit `.env`.**

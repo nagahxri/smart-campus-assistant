@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Repository root, resolved from this file - works regardless of the current
@@ -41,10 +41,11 @@ class Settings(BaseSettings):
     ingest_token: str = ""
     presence_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
 
-    ai_provider: Literal["rule_based", "anthropic"] = "rule_based"
-    ai_model: str = "claude-opus-5-5"
-    # Your own key, only for AI_PROVIDER=anthropic. Read from .env or the environment.
-    anthropic_api_key: SecretStr = SecretStr("")
+    ai_provider: Literal["rule_based", "ollama"] = "rule_based"
+    # Local Ollama server, only for AI_PROVIDER=ollama. No API key needed.
+    ollama_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "llama3.2:3b"
+    ollama_timeout_seconds: float = Field(default=30.0, gt=0)
 
     @property
     def resolved_database_path(self) -> Path:

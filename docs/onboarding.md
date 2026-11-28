@@ -74,7 +74,8 @@ All checks passed.
 ==> Setup complete. Start the app with: ./scripts/run.sh  ->  http://127.0.0.1:8000
 ```
 The script is safe to run again at any time, for example after pulling new dependencies.
-The Member 3 (AI) setup adds the Claude SDK: `./scripts/setup.sh --ai` or `.\scripts\setup.ps1 -Ai`.
+Optional local LLM answers (Member 3 / demo laptop): install [Ollama](https://ollama.com), run
+`ollama pull llama3.2:3b`, then set `AI_PROVIDER=ollama` in `.env`. No API key or extra Python package needed.
 
 ## 3. Run the app
 
@@ -174,4 +175,4 @@ Then: *Settings → Collaborators* → invite the three teammates, and set up br
 | IDE shows unresolved imports | The interpreter isn't `.venv`. Select it (step 4). |
 | Tests fail only on your machine | Run `uv sync` and check `git status` for local changes. Tests ignore `.env`, so it's not your config. |
 | `/health` shows `"sensor_mode":"ingest"` and rooms show "Unknown" | Expected when no bridge is sending data. Use `SENSOR_MODE=simulated` or send readings (hardware docs). |
-| `ModuleNotFoundError: anthropic` | `uv sync --extra ai` (only needed for `AI_PROVIDER=anthropic`) |
+| `/health` shows `"assistant":"ollama"` but answers say `rule_based` | Ollama isn't running or the model isn't pulled: start Ollama, run `ollama pull llama3.2:3b` (or the `OLLAMA_MODEL` you set) |

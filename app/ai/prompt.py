@@ -1,28 +1,47 @@
-"""What we send to an external AI provider, and how we check its reply.
+"""What we send to an LLM, and how we check its reply.
 
-Only allowlisted room fields leave the app. Booking titles and status reasons
-(which may quote the title) can contain people's names, so they are never sent.
+Only allowlisted room fields leave the rule-based layer. Booking titles and
+status reasons (which may quote the title) can contain people's names, so they
+are never sent. The model only sees the rooms it is allowed to mention; other
+rooms are summarised as counts so it is not tempted to name them.
 """
 
 import json
 import re
+from collections import Counter
 
 from app.ai.room_facts import Requirements, features_in_text, room_features
-from app.models.schemas import Recommendation, Room, RoomStatus
+from app.models.schemas import AskResponse, Recommendation, Room, RoomStatus
 
-SYSTEM_PROMPT = (
-    "You are a campus room assistant for students and staff. Rewrite the draft answer in "
-    "1-3 short, friendly sentences, in the language of the question, using ONLY the JSON "
-    "data provided. Never name or invent rooms that are not in the data. The "
-    "recommendations are already decided: mention only rooms listed in 'recommendations' "
-    "or 'asked_about', lead with the first recommendation, and never suggest, name or rank "
-    "any other room. If both lists are empty, do not name any room. Never change a room's "
-    "status and use the room-card wording: free, in use, reserved but not in use (booked "
-    "but nobody detected), unavailable (no sensor data - never call these free). Mention "
-    "equipment only if it is listed in that room's 'inventory'; if it is not listed, the "
-    "room does not have it. People counts are sample data - say so if you mention them. "
-    "If any data_source is 'simulated', do not describe the readings as real sensor data."
-)
+SYSTEM_PROMPT = """\
+You are a friendly campus room assistant for students and staff.
+You get a question, a DRAFT answer that is already correct, and room data.
+Rewrite the draft as a short, natural reply (1-3 sentences) in the language of the question.
+
+Hard rules. A reply that breaks any of them is thrown away:
+1. Mention only rooms from ALLOWED ROOMS. Write each room name exactly as given,
+   e.g. "Study Room 1" - never "room 1", "the study room" or a translated name.
+2. If ALLOWED ROOMS is not "none", the first room in it must appear in your reply.
+3. Never name any other room, not even to say it is busy. Other rooms may only be
+   mentioned as a number, the way the draft does.
+4. Mention equipment only from ALLOWED EQUIPMENT. Do not mention any other equipment
+   or facilities (computers, screens, sockets, charging, network, microphones, ...)
+   unless it is in that list. Do not suggest bringing or using equipment.
+5. Keep every fact from the draft (statuses, capacities, quantities) and add no new
+   facts, times, directions or advice.
+6. Status wording: free, in use, reserved but not in use, unavailable (no sensor data).
+   Never call an unavailable room free.
+7. People counts are sample data - say so if you mention one. If data_source is
+   "simulated", do not describe readings as real sensor data.
+8. Output only the reply text: no greeting line, no lists, no markdown, no notes.
+
+Example
+ALLOWED ROOMS: Study Room 1, Study Room 2
+ALLOWED EQUIPMENT: Desks, Power sockets, Whiteboard, Projector
+Draft: Study Room 1 is free right now (capacity 14). 1 more room(s) are reserved but not \
+in use - check with the booking owner before using them.
+Reply: Study Room 1 is free right now and seats up to 14 people. One more room is reserved \
+but not in use, so check with the booking owner before using it."""
 
 ROOM_STATUS_WORDS = {
     "free": "free",
@@ -58,20 +77,58 @@ def _room_entry(status: RoomStatus) -> dict:
     return entry
 
 
+def _names(text: str, status: RoomStatus) -> bool:
+    lowered = text.lower()
+    return any(
+        re.search(rf"(?<!\w){re.escape(term.lower())}(?!\w)", lowered)
+        for term in (status.room.name, status.room.id)
+    )
+
+
+def allowed_room_ids(
+    base: AskResponse, asked_about: list[Room], rooms: list[RoomStatus]
+) -> list[str]:
+    """Rooms the model may name, top recommendation first: recommendations, rooms the
+    user asked about, and rooms the (trusted) rule-based draft already names."""
+    ids = [r.room_id for r in base.recommendations]
+    ids += [room.id for room in asked_about]
+    ids += [r.room.id for r in rooms if _names(base.answer, r)]
+    return list(dict.fromkeys(ids))
+
+
+def allowed_equipment(allowed_rooms: list[Room], requirements: Requirements) -> list[str]:
+    """Inventory names of the allowed rooms, plus equipment the user asked about."""
+    names = [item.name for room in allowed_rooms for item in room.inventory]
+    covered = {f for room in allowed_rooms for f in room_features(room)}
+    names += sorted(requirements.features - covered)
+    return list(dict.fromkeys(names))
+
+
 def build_context(
     rooms: list[RoomStatus],
     recommendations: list[Recommendation],
     requirements: Requirements | None = None,
-    asked_about: list[Room] | None = None,
+    allowed_ids: list[str] | None = None,
 ) -> dict:
-    """Privacy-safe payload: no booking titles, reasons, notes or device ids."""
+    """Privacy-safe payload: no booking titles, reasons, notes or device ids.
+
+    Full details only for allowed rooms; the rest is reduced to status counts.
+    """
+    allowed = set(allowed_ids if allowed_ids is not None else (r.room.id for r in rooms))
+    others = Counter(
+        ROOM_STATUS_WORDS.get(r.room_status.value, r.room_status.value)
+        if r.room_status
+        else r.occupancy.value
+        for r in rooms
+        if r.room.id not in allowed
+    )
     context: dict = {
-        "rooms": [_room_entry(r) for r in rooms],
+        "rooms": [_room_entry(r) for r in rooms if r.room.id in allowed],
+        "other_rooms_by_status": dict(sorted(others.items())),
         "recommendations": [
             {"room_id": r.room_id, "room_name": r.room_name, "occupancy": r.occupancy.value}
             for r in recommendations
         ],
-        "asked_about": [{"room_id": r.id, "room_name": r.name} for r in asked_about or []],
     }
     if requirements is not None and not requirements.is_empty:
         context["requirements"] = {
@@ -82,22 +139,29 @@ def build_context(
     return context
 
 
-def build_user_message(question: str, context: dict, draft: str) -> str:
-    return f"Data:\n{json.dumps(context)}\n\nDraft answer:\n{draft}\n\nQuestion: {question}"
-
-
-def _names(text: str, status: RoomStatus) -> bool:
-    lowered = text.lower()
-    return any(
-        re.search(rf"(?<!\w){re.escape(term.lower())}(?!\w)", lowered)
-        for term in (status.room.name, status.room.id)
+def build_user_message(
+    question: str,
+    context: dict,
+    draft: str,
+    allowed_rooms: list[Room] | None = None,
+    equipment: list[str] | None = None,
+) -> str:
+    room_list = ", ".join(room.name for room in allowed_rooms or []) or "none"
+    equipment_list = ", ".join(equipment or []) or "none"
+    return (
+        f"ALLOWED ROOMS: {room_list}\n"
+        f"ALLOWED EQUIPMENT: {equipment_list}\n\n"
+        f"Room data (JSON):\n{json.dumps(context)}\n\n"
+        f"Draft: {draft}\n\n"
+        f"Question: {question}\n\n"
+        "Reply:"
     )
 
 
 def mentions_only_recommended(
     text: str, rooms: list[RoomStatus], recommended_ids: list[str]
 ) -> bool:
-    """False if the text names a room that is not recommended, or skips the top pick."""
+    """False if the text names a room that is not allowed, or skips the first one."""
     allowed = set(recommended_ids)
     if any(_names(text, r) for r in rooms if r.room.id not in allowed):
         return False
@@ -111,7 +175,7 @@ def mentions_only_recommended(
 def mentions_only_listed_features(
     text: str, recommended_rooms: list[Room], requirements: Requirements
 ) -> bool:
-    """False if the text names equipment that no recommended room lists and nobody asked for."""
+    """False if the text names equipment that no allowed room lists and nobody asked for."""
     allowed = set(requirements.features)
     for room in recommended_rooms:
         allowed |= set(room_features(room))

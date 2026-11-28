@@ -13,10 +13,6 @@ dependencies = [
     "tzdata>=2024.1",
 ]
 
-[project.optional-dependencies]
-# Only needed when AI_PROVIDER=anthropic. Install with: uv sync --extra ai
-ai = ["anthropic>=2.14"]
-
 [dependency-groups]
 dev = [
     "pytest>=8.3",

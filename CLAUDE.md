@@ -24,7 +24,7 @@ browser (Jinja2 page + app.js) ──HTTP──> app/api/*  (thin routes)
               app/services/rooms.py  (business logic: bookings + presence → status)
                  │                         │                         │
  app/services/repository.py      app/hardware/  (SensorAdapter)    app/ai/  (Assistant)
-        (SQLite)                  simulated | ingest | fallback     rule_based | anthropic
+        (SQLite)                  simulated | ingest | fallback     rule_based | ollama
                                        ▲
          hardware bridge ──POST /api/v1/sensors/readings (X-Ingest-Token)
 ```
@@ -33,7 +33,7 @@ browser (Jinja2 page + app.js) ──HTTP──> app/api/*  (thin routes)
 - `app/core/` — config (`Settings`, env vars / `.env`) and logging.
 - `app/models/schemas.py` — Pydantic models = **the API contract** (docs/api-contracts.md).
 - `app/hardware/` — `base.py` interface, `simulated.py`, `ingest.py`, `factory.py`. All board-specific code lives here and nowhere else.
-- `app/ai/` — `base.py` interface, `rule_based.py` (default, offline), `anthropic_assistant.py` (optional).
+- `app/ai/` — `base.py` interface, `rule_based.py` (default, offline), `ollama_assistant.py` (optional local LLM), `room_facts.py` (equipment/requirements), `prompt.py` (privacy-safe LLM payload + reply checks).
 - `app/api/` — routers: `health`, `rooms`, `bookings`, `sensors`, `assistant`, `pages`.
 - `app/services/bookings.py` — room booking: request → parameterised SQL; rules in `docs/booking.md`.
 - `tests/` — `unit/`, `integration/`, `test_health.py`, fixtures in `conftest.py`.
@@ -41,13 +41,13 @@ browser (Jinja2 page + app.js) ──HTTP──> app/api/*  (thin routes)
 ## Stack
 
 Python 3.12 (pinned in `.python-version`) · FastAPI · Uvicorn · Jinja2 + plain HTML/CSS/JS (no build step) ·
-SQLite via stdlib `sqlite3` · pydantic-settings · uv · pytest + httpx2 (TestClient) · Ruff · optional `anthropic` SDK.
+SQLite via stdlib `sqlite3` · pydantic-settings · uv · pytest + httpx2 (TestClient) · Ruff · optional local Ollama server (called via stdlib HTTP, no SDK).
 Do not add frameworks or dependencies without asking (see below).
 
 ## Commands (run from repo root; identical on every OS)
 
 ```
-uv sync                         # install/update deps from uv.lock  (add --extra ai for Claude SDK)
+uv sync                         # install/update deps from uv.lock
 uv run python -m app            # dev server, http://127.0.0.1:8000 (reload in development)
 uv run pytest                   # all tests;  uv run pytest tests/unit -k presence
 uv run ruff check .             # lint        (uv run ruff check --fix .)

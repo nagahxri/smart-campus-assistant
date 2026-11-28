@@ -115,7 +115,7 @@ Body `{"question": "Where can I study right now?"}` (1–500 chars) →
 { "answer": "Study Room ... is free right now ...",
   "recommendations": [ { "room_id": "STUR01", "room_name": "Study Room 1",
                          "occupancy": "free", "note": "Not booked and nobody detected." } ],
-  "assistant": "rule_based" | "anthropic",
+  "assistant": "rule_based" | "ollama",
   "data_sources": ["simulated"] }
 ```
 `422` empty/too long question.

@@ -11,7 +11,7 @@
 | Stop at first failure, verbose | `uv run pytest -x -v` |
 | Lint / format check | `uv run ruff check .` · `uv run ruff format --check .` |
 
-Expected (without the optional AI extra): `51 passed, 1 skipped`. With `uv sync --extra ai`: `52 passed`.
+Expected: all tests pass, none skipped (no optional extras needed).
 The count grows as we add tests; what matters is **0 failed**.
 
 ## Layout
@@ -22,8 +22,10 @@ The count grows as we add tests; what matters is **0 failed**.
 | `tests/unit/test_room_status.py` | `classify()`: ghost booking, free, occupied, unknown-without-data |
 | `tests/unit/test_simulated_adapter.py` | simulated readings are labelled `simulated`, clamping, unknown room raises |
 | `tests/unit/test_hardware_abstraction.py` | factory modes, ingest without data raises, stale data rejected, fallback keeps label |
-| `tests/unit/test_rule_based_assistant.py` | recommendations, ghost-booking answers, mentions rooms without data |
-| `tests/unit/test_anthropic_assistant.py` | Claude adapter falls back offline (skipped without `--extra ai`; no network used) |
+| `tests/unit/test_rule_based_assistant.py` | named rooms, unknown rooms, in-use list, ghost bookings, capacity/equipment/room-type filters |
+| `tests/unit/test_room_facts.py` | inventory → features, question requirements, room references |
+| `tests/unit/test_ollama_assistant.py` | Ollama adapter: no booking titles sent, consistency checks, fallbacks (fake HTTP, no network) |
+| `tests/unit/test_ai_factory.py` / `test_settings.py` | assistant selection and Ollama settings |
 | `tests/integration/test_rooms_api.py` | rooms API, simulator control, ingest auth, hardware readings drive status |
 | `tests/integration/test_assistant_api.py` | ask endpoint end to end, validation |
 | `tests/unit/test_booking_service.py` | booking rules: taken/available/ghosted, overlaps, cancel, SQL-injection input, old-DB upgrade |
