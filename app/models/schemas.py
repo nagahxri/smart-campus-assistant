@@ -16,6 +16,9 @@ class DataSource(StrEnum):
 
     SIMULATED = "simulated"
     HARDWARE = "hardware"
+    # Readings from the simulated XIAO ESP32-S3 room board in the Velxio browser
+    # simulator (docs/velxio-board.md). Simulated, so never shown as "hardware".
+    SIMULATED_BOARD = "simulated_board"
 
 
 class SensorType(StrEnum):
@@ -116,6 +119,9 @@ class RoomStatus(BaseModel):
     room_status: RoomUse | None = None
     occupancy_source: str | None = None  # sample label, e.g. Camera; never a booking source
     measured_at: datetime | None = None
+    # Set when the room board released a booking overlapping "now" because nobody
+    # showed up (status 'ghosted'). The moment the board reported it, UTC.
+    ghost_released_at: datetime | None = None
 
 
 class StaffNotificationStatus(StrEnum):
@@ -180,7 +186,9 @@ class BookingLifecycle(StrEnum):
 
     ACTIVE = "active"  # the room is reserved for this slot
     CANCELLED = "cancelled"  # the user gave the slot back
-    # Nobody showed up. The room page can flag this; nothing sets it automatically.
+    # Nobody showed up within the grace period. Set ONLY by the room board via
+    # POST /api/v1/bookings/{id}/ghost (docs/velxio-board.md). The room page's
+    # possible_no_show flag never sets it.
     GHOSTED = "ghosted"
 
 
@@ -219,6 +227,8 @@ class BookingOut(BaseModel):
     end: datetime
     status: BookingLifecycle
     created: datetime | None = None
+    checked_in_at: datetime | None = None  # set by POST /bookings/{id}/check-in
+    ghosted_at: datetime | None = None  # set by POST /bookings/{id}/ghost
 
 
 class RoomAvailability(BaseModel):
@@ -228,3 +238,36 @@ class RoomAvailability(BaseModel):
     state: RoomState
     start: datetime  # the window that was checked
     end: datetime
+
+
+# --- Room board (simulated XIAO ESP32-S3 in Velxio) ----------------------------
+# Kept small and flat so ArduinoJson on the ESP32 parses it easily.
+
+
+class BoardBooking(BaseModel):
+    id: int
+    title: str
+    booked_by: str | None = None
+    start: datetime  # UTC
+    end: datetime  # UTC
+    start_local: str  # "HH:MM" in the campus timezone, ready for the board display
+    end_local: str
+
+
+class BoardView(BaseModel):
+    """Body of GET /api/v1/rooms/{room_id}/board."""
+
+    room_id: str
+    room_name: str
+    booking_state: RoomState  # right now: available | taken | ghosted
+    current_booking: BoardBooking | None = None
+    next_booking: BoardBooking | None = None
+    checked_in: bool = False
+    # Seconds since the current booking started, so the board can run its own
+    # grace countdown without a real-time clock. null without a current booking.
+    seconds_since_start: int | None = None
+    # Informational, from the server's GHOST_GRACE_SECONDS. null when there is no
+    # current booking or it is already checked in. The BOARD makes the decision.
+    seconds_until_ghost_release: int | None = None
+    ghost_grace_seconds: int
+    server_time: datetime  # UTC

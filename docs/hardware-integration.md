@@ -1,5 +1,10 @@
 # Hardware integration: Infineon PSoC™ Edge E84 via Infineon Live Lab
 
+> **Current demo path (no Live Lab access):** a **simulated** Seeed XIAO ESP32-S3 in the Velxio browser
+> simulator acts as the room board (path C below, with a simulated board). Its readings are labelled
+> `simulated_board`, never `hardware`. See [velxio-board.md](velxio-board.md).
+> Everything below about the PSoC™ Edge E84 is still unverified.
+
 **Status: integration mechanism NOT yet verified.** Until it is, the app runs on clearly labelled
 simulated signals, and the code contains no assumptions about the board's APIs, protocols or sensors.
 Fill in the "Findings" table as facts are confirmed, with sources.
@@ -104,6 +109,9 @@ None of these is assumed to work until verified. Prefer the simplest one that wo
 | `SENSOR_MODE=simulated` | Simulator only |
 | `SENSOR_MODE=ingest` | Only readings pushed by the bridge; no data → rooms `unknown` |
 | `SENSOR_MODE=ingest` + `SENSOR_FALLBACK_TO_SIMULATION=true` | Bridge data when fresh, else simulator (still labelled `simulated`) |
+| `SENSOR_MODE=ingest` + `INGEST_SOURCE_LABEL=simulated_board` | Readings from the simulated Velxio room board, labelled `simulated_board` ("Simulated board (Velxio)" badge) |
+
+`INGEST_SOURCE_LABEL` defaults to `hardware`. Set it to `hardware` only when a **physical** board sends the data.
 
 Restart the app after changing `.env`. `/health` shows the active mode.
 

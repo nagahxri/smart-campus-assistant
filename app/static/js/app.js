@@ -58,11 +58,17 @@ function renderRoom(status) {
   if (status.reason && status.reason !== "None") {
     card.append(el("p", { class: "reason" }, status.reason));
   }
+  if (status.ghost_released_at) {
+    card.append(el("p", { class: "reason" },
+      `Released at ${formatTime(status.ghost_released_at)}: nobody showed up (room board).`));
+  }
   if (status.measured_at) {
     card.append(el("p", { class: "source" }, `Last updated: ${formatStamp(status.measured_at)}`));
   }
   if (live === "uncertain") {
     card.append(el("p", { class: "source" }, "Occupancy source: no reading"));
+  } else if (status.data_source === "simulated_board") {
+    card.append(el("p", { class: "source" }, "Occupancy source: Simulated board (Velxio)"));
   } else if (status.data_source === "hardware") {
     card.append(el("p", { class: "source" }, "Occupancy source: hardware"));
   } else if (status.occupancy_source) {

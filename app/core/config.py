@@ -43,6 +43,13 @@ class Settings(BaseSettings):
     # Flag a started booking as a possible no-show after this many minutes with nobody
     # detected. The booking stays active; it is not cancelled or released.
     no_show_grace_minutes: int = Field(default=20, ge=0)
+    # Label stored on readings pushed to the ingest endpoint. "simulated_board" for
+    # the simulated Velxio room board, "hardware" only for a real physical board.
+    ingest_source_label: Literal["hardware", "simulated_board"] = "hardware"
+    # Grace period before a booking nobody showed up for may be released. The room
+    # board decides with its own copy (GHOST_GRACE_SECONDS in config.h); this value is
+    # only used for seconds_until_ghost_release. Keep both equal (60 s for the demo).
+    ghost_grace_seconds: int = Field(default=1200, ge=1)
 
     ai_provider: Literal["rule_based", "ollama"] = "rule_based"
     # Local Ollama server, only for AI_PROVIDER=ollama. No API key needed.

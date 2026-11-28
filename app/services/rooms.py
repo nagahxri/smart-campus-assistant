@@ -163,6 +163,7 @@ class RoomService:
             room_status=room_use_for(occupancy),
             occupancy_source=occupancy_source,
             measured_at=SAMPLE_OBSERVED_AT if sample_count is not None else None,
+            ghost_released_at=self.repository.ghost_released_at(room.id),
         )
 
     def list_statuses(self) -> list[RoomStatus]:

@@ -7,6 +7,7 @@ from app.ai.base import Assistant
 from app.api.deps import get_assistant, get_sensor_adapter, get_settings_dep
 from app.core.config import Settings
 from app.hardware.base import SensorAdapter
+from app.hardware.factory import ingest_source
 
 router = APIRouter(tags=["health"])
 
@@ -23,4 +24,6 @@ def health(
         "environment": settings.app_env,
         "sensor_mode": sensors.name,
         "assistant": assistant.name,
+        # Label of ingested readings: "hardware", "simulated_board" or "" (not ingesting).
+        "ingest_source": str(ingest_source(sensors) or ""),
     }

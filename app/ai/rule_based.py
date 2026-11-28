@@ -46,6 +46,33 @@ STATUS_WORDS = {
 }
 
 
+def _released(rooms: list[RoomStatus], req: Requirements) -> list[RoomStatus]:
+    """Rooms whose current booking the room board released because nobody came.
+    A room someone has walked into since then is no longer offered."""
+    return [
+        r
+        for r in rooms
+        if r.ghost_released_at is not None
+        and r.occupancy is not Occupancy.OCCUPIED
+        and meets(r.room, req)
+    ]
+
+
+def _release_notice(released: list[RoomStatus]) -> str:
+    if not released:
+        return ""
+    names = ", ".join(r.room.name for r in released)
+    one = len(released) == 1
+    return (
+        f"{names} {'was' if one else 'were'} just released: nobody showed up for the "
+        f"booking, so the room board gave {'it' if one else 'them'} back. "
+        f"Want to book {'it' if one else 'one'}? "
+    )
+
+
+RELEASED_NOTE = "Just released: nobody showed up for the booking. Can be booked."
+
+
 def _recommend(status: RoomStatus, note: str, requirements: Requirements) -> Recommendation:
     if not requirements.is_empty:
         note = f"{note} {fit_note(status.room, requirements)}"
@@ -112,7 +139,8 @@ class RuleBasedAssistant(Assistant):
                 for r in named
                 if r.occupancy is not Occupancy.UNKNOWN
             ]
-            return self._response(answer, recs, sources)
+            released = _released(named, Requirements())
+            return self._response(_release_notice(released) + answer, recs, sources)
 
         if mentions_unknown_room(question, all_rooms):
             known = ", ".join(r.room.name for r in rooms)
@@ -124,7 +152,8 @@ class RuleBasedAssistant(Assistant):
         ghosts = [r for r in fitting if r.occupancy is Occupancy.GHOST_BOOKING]
         wanted = describe_requirements(req)
 
-        if any(k in q for k in IN_USE_KEYWORDS) and "not in use" not in q:
+        asked_in_use = any(k in q for k in IN_USE_KEYWORDS) and "not in use" not in q
+        if asked_in_use:
             in_use = [r for r in fitting if r.occupancy is Occupancy.OCCUPIED]
             if in_use:
                 names = ", ".join(f"{r.room.name}{_sample_count(r)}" for r in in_use)
@@ -166,6 +195,14 @@ class RuleBasedAssistant(Assistant):
             if ghosts:
                 answer += " Some reserved rooms are not in use - they may become available."
             recs = [_recommend(r, "Reserved but not in use.", req) for r in ghosts]
+
+        released = [] if asked_in_use else _released(rooms, req)
+        if released:
+            answer = _release_notice(released) + answer
+            listed = {rec.room_id for rec in recs}
+            recs = [
+                _recommend(r, RELEASED_NOTE, req) for r in released if r.room.id not in listed
+            ] + recs
 
         missing = sorted(req.features - known_features(all_rooms))
         if missing:

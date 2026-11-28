@@ -16,6 +16,8 @@ Bookings live in the existing `bookings` table, which now has three more columns
 | `booked_by` | who booked (free text; there is no login yet) |
 | `status` | `active` · `cancelled` · `ghosted` (enforced by a `CHECK` constraint) |
 | `created_utc` | when the booking was made |
+| `checked_in_utc` | when someone checked in (room board button or presence), else NULL |
+| `ghosted_utc` | when the room board released the booking because nobody came, else NULL |
 
 Existing databases on your laptop are upgraded automatically on startup (missing columns are added,
 existing bookings become `active`). Nothing to delete.
@@ -70,16 +72,28 @@ same moment can't both succeed: the second one gets a 409.
 Plain-language requests ("book me a quiet room for an hour") are **not** turned into SQL. If the assistant
 should book rooms, it should call these service methods. It should never generate SQL text itself.
 
-## No-show flag (does not release the room)
+## No-show flag (server, does not release the room)
 
 If an active booking has started and the presence reading stays below `PRESENCE_THRESHOLD` for
 longer than `NO_SHOW_GRACE_MINUTES` (default 20), the room card says the room is booked but appears
-unused (`possible_no_show: true`). The booking stays `active` and still blocks the slot.
-Nothing in the code sets `status = 'ghosted'`. Releasing a no-show is not implemented.
+unused (`possible_no_show: true`). The booking stays `active` and still blocks the slot. The server
+never sets `status = 'ghosted'` by itself.
 
 No usable sensor reading (missing or stale) is occupancy `uncertain`. That never flags a no-show
 and never marks the room free. The presence reading is binary. There is no sound sensor, so
 quiet is not treated as empty. Demo bookings start 5 minutes ago, inside the grace period.
+
+## Ghost release: decided by the room board
+
+Only the **room board** (simulated XIAO ESP32-S3, [velxio-board.md](velxio-board.md)) releases a no-show.
+It watches presence, runs its own countdown (`GHOST_GRACE_SECONDS` in its `config.h`, 60 s in the demo) and
+calls `POST /api/v1/bookings/{id}/ghost`. The backend only records that decision
+(`BookingService.mark_ghosted`, `SQL_MARK_GHOSTED`): status → `ghosted`, the slot is released and anyone can
+book it. It refuses with `409` unless the booking is active, has started, has not ended and nobody checked in
+(`POST /api/v1/bookings/{id}/check-in`, `SQL_CHECK_IN`). The board never releases a booking without fresh data.
+
+Open questions for the team: should the person who booked be notified? Should a ghosted booking come back if
+they arrive late?
 
 ## Booking from the main page
 
