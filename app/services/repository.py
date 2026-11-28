@@ -127,7 +127,7 @@ class RoomRepository:
                     (
                         sample.id,
                         sample.booking_title,
-                        now - timedelta(minutes=20),
+                        now - timedelta(minutes=5),
                         now + timedelta(hours=1),
                     )
                     for sample in SAMPLE_ROOMS
@@ -161,6 +161,25 @@ class RoomRepository:
                 "WHERE room_id = ? AND status = 'active' AND start_utc <= ? AND end_utc > ? "
                 "ORDER BY start_utc LIMIT 1",
                 (room_id, at_iso, at_iso),
+            ).fetchone()
+        if row is None:
+            return None
+        return Booking(
+            room_id=row["room_id"],
+            title=row["title"],
+            start=datetime.fromisoformat(row["start_utc"]),
+            end=datetime.fromisoformat(row["end_utc"]),
+        )
+
+    def latest_ended_booking(self, room_id: str, at: datetime | None = None) -> Booking | None:
+        """The most recent active booking that has already finished. Does not change the row."""
+        at_iso = (at or datetime.now(UTC)).isoformat()
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT room_id, title, start_utc, end_utc FROM bookings "
+                "WHERE room_id = ? AND status = 'active' AND end_utc <= ? "
+                "ORDER BY end_utc DESC LIMIT 1",
+                (room_id, at_iso),
             ).fetchone()
         if row is None:
             return None

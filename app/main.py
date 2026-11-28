@@ -6,6 +6,7 @@ this module has no side effects - tests build their own app with create_app().
 """
 
 import logging
+from datetime import timedelta
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -38,7 +39,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title=settings.app_name, version=__version__)
     app.state.settings = settings
     app.state.sensor_adapter = sensor_adapter
-    app.state.room_service = RoomService(repository, sensor_adapter, settings.presence_threshold)
+    app.state.room_service = RoomService(
+        repository,
+        sensor_adapter,
+        settings.presence_threshold,
+        timedelta(minutes=settings.no_show_grace_minutes),
+    )
     app.state.booking_service = BookingService(settings.resolved_database_path)
     app.state.assistant = build_assistant(settings)
     app.state.templates = Jinja2Templates(directory=APP_DIR / "templates")

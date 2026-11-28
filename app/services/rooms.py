@@ -6,11 +6,13 @@ This is the core business logic: it is pure, deterministic and easy to test.
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 
 from app.hardware.base import HardwareUnavailableError, SensorAdapter
 from app.models.schemas import (
     Booking,
     BookingStatus,
+    LiveOccupancy,
     Occupancy,
     Room,
     RoomStatus,
@@ -49,6 +51,65 @@ def room_use_for(occupancy: Occupancy) -> RoomUse:
     }[occupancy]
 
 
+def presence_state(presence: SensorReading | None, threshold: float) -> LiveOccupancy:
+    """Occupancy from the presence reading alone. Missing data is uncertain, never free.
+
+    A reading below the threshold is the presence sensor reporting nobody. This project
+    has no sound sensor, so silence is not used as evidence.
+    """
+    if presence is None:
+        return LiveOccupancy.UNCERTAIN
+    if presence.value >= threshold:
+        return LiveOccupancy.OCCUPIED
+    return LiveOccupancy.FREE
+
+
+def describe_room(
+    booking: Booking | None,
+    ended: Booking | None,
+    live: LiveOccupancy,
+    now: datetime,
+    grace: timedelta,
+) -> tuple[BookingStatus, str, bool]:
+    """Booking label, explanation, and whether a no-show should be flagged.
+
+    The booking row is not changed. A no-show stays booked.
+    """
+    if live is LiveOccupancy.UNCERTAIN:
+        status = BookingStatus.BOOKED if booking else BookingStatus.NOT_BOOKED
+        return status, "Occupancy could not be confirmed.", False
+    if booking is not None and live is LiveOccupancy.FREE:
+        if now > booking.start + grace:
+            return (
+                BookingStatus.BOOKED,
+                "This room is booked but appears unused.",
+                True,
+            )
+        return BookingStatus.BOOKED, "Booked, but no occupants detected yet.", False
+    if booking is not None:
+        return BookingStatus.BOOKED, "", False
+    if live is LiveOccupancy.OCCUPIED and ended is not None:
+        return (
+            BookingStatus.ENDED,
+            "Booking has ended, but the room is still occupied.",
+            False,
+        )
+    if live is LiveOccupancy.OCCUPIED:
+        return BookingStatus.NOT_BOOKED, "Occupied without an active booking.", False
+    return BookingStatus.NOT_BOOKED, "", False
+
+
+def shown_occupancy_count(live: LiveOccupancy, sample_count: int | None) -> int | None:
+    """Show a sample headcount only when it agrees with the presence reading."""
+    if sample_count is None or live is LiveOccupancy.UNCERTAIN:
+        return None
+    if live is LiveOccupancy.OCCUPIED and sample_count > 0:
+        return sample_count
+    if live is LiveOccupancy.FREE and sample_count == 0:
+        return sample_count
+    return None
+
+
 def _with_catalog(room: Room) -> tuple[Room, str | None, int | None, str | None]:
     profile = CATALOG.get(room.id)
     if profile is None:
@@ -61,11 +122,16 @@ def _with_catalog(room: Room) -> tuple[Room, str | None, int | None, str | None]
 
 class RoomService:
     def __init__(
-        self, repository: RoomRepository, sensors: SensorAdapter, presence_threshold: float
+        self,
+        repository: RoomRepository,
+        sensors: SensorAdapter,
+        presence_threshold: float,
+        no_show_grace: timedelta = timedelta(minutes=20),
     ) -> None:
         self.repository = repository
         self.sensors = sensors
         self.presence_threshold = presence_threshold
+        self.no_show_grace = no_show_grace
 
     def _status(self, room: Room) -> RoomStatus:
         booking = self.repository.current_booking(room.id)
@@ -74,14 +140,14 @@ class RoomService:
         except HardwareUnavailableError as exc:
             logger.info("No presence data for %s: %s", room.id, exc)
             presence = None
-        occupancy, classified_reason = classify(booking, presence, self.presence_threshold)
-        room, sample_reason, occupancy_count, occupancy_source = _with_catalog(room)
-        if sample_reason is not None:
-            reason = sample_reason
-        elif occupancy_count is not None:
-            reason = ""
-        else:
-            reason = classified_reason
+        occupancy, _classified_reason = classify(booking, presence, self.presence_threshold)
+        room, _sample_reason, sample_count, occupancy_source = _with_catalog(room)
+        live = presence_state(presence, self.presence_threshold)
+        now = datetime.now(UTC)
+        ended = None if booking is not None else self.repository.latest_ended_booking(room.id, now)
+        booking_status, reason, no_show = describe_room(
+            booking, ended, live, now, self.no_show_grace
+        )
         return RoomStatus(
             room=room,
             occupancy=occupancy,
@@ -89,11 +155,14 @@ class RoomService:
             presence=presence,
             data_source=presence.source if presence else None,
             reason=reason,
-            occupancy_count=occupancy_count,
-            booking_status=BookingStatus.BOOKED if booking else BookingStatus.NOT_BOOKED,
+            occupancy_count=shown_occupancy_count(live, sample_count),
+            booking_status=booking_status,
+            live_occupancy=live,
+            possible_no_show=no_show,
+            ended_booking=ended if booking_status is BookingStatus.ENDED else None,
             room_status=room_use_for(occupancy),
             occupancy_source=occupancy_source,
-            measured_at=SAMPLE_OBSERVED_AT if occupancy_count is not None else None,
+            measured_at=SAMPLE_OBSERVED_AT if sample_count is not None else None,
         )
 
     def list_statuses(self) -> list[RoomStatus]:

@@ -28,7 +28,7 @@ auto-reloads; cancelling keeps the row with `status = 'cancelled'`. A room is ta
 a stored `active` booking overlaps the time you ask about.
 
 `DEMO_SEED_BOOKINGS=true` additionally creates **fake** bookings around "now" on every start
-(`is_demo = 1`: every room marked `booked` in `app/services/room_catalog.py`, from 20 min ago
+(`is_demo = 1`: every room marked `booked` in `app/services/room_catalog.py`, from 5 min ago
 to 1 h from now) for the ghost-booking demo.
 Switching it back off removes those fake rows on the next start; real bookings (`is_demo = 0`)
 are never deleted. Tests turn it on in `tests/conftest.py`.
@@ -47,9 +47,9 @@ that overlap that window:
 Overlap: `existing.start < requested.end AND existing.end > requested.start`.
 So 10:00–11:00 and 11:00–12:00 don't clash.
 
-Room state (`available`/`taken`/`ghosted`) is about **bookings**. The existing room *occupancy*
-(`free`/`occupied`/`ghost_booking`/`unknown`, `app/services/rooms.py`) also uses the **sensor**. Both are
-shown side by side; a booking made through this API immediately counts in the occupancy too.
+Room state (`available`/`taken`/`ghosted`) is about **bookings**. Who is in the room
+(`live_occupancy`: `occupied`/`free`/`uncertain`) comes only from the presence reading.
+A new booking shows the room as booked. It does not mark it occupied.
 
 ## User request → database query
 
@@ -70,34 +70,16 @@ same moment can't both succeed: the second one gets a 409.
 Plain-language requests ("book me a quiet room for an hour") are **not** turned into SQL. If the assistant
 should book rooms, it should call these service methods. It should never generate SQL text itself.
 
-## Ghost rule: 20 minutes (planned, NOT implemented yet)
+## No-show flag (does not release the room)
 
-**Rule:** an `active` booking becomes `ghosted` if **nobody is detected in the room within 20 minutes of its
-start**. A ghosted booking no longer blocks the room: the room shows `ghosted` and anyone can book it.
+If an active booking has started and the presence reading stays below `PRESENCE_THRESHOLD` for
+longer than `NO_SHOW_GRACE_MINUTES` (default 20), the room card says the room is booked but appears
+unused (`possible_no_show: true`). The booking stays `active` and still blocks the slot.
+Nothing in the code sets `status = 'ghosted'`. Releasing a no-show is not implemented.
 
-Nothing in the code sets `ghosted` yet. The database, the `ghosted` status and the availability query
-already support it, so implementing the rule only needs the steps below.
-
-Design for whoever implements it:
-
-1. **Setting:** `GHOST_GRACE_MINUTES=20` in `Settings` / `.env.example`, so the demo can use e.g. 1 minute.
-2. **Evidence of attendance:** record when presence was first seen during a booking, e.g. a new column
-   `first_presence_utc`. Whenever a presence reading ≥ `PRESENCE_THRESHOLD` arrives for a room with an active
-   booking that has started, set `first_presence_utc` if it is still empty.
-3. **The check:** an active booking whose `start_utc + grace ≤ now` with `first_presence_utc IS NULL`
-   becomes ghosted:
-   `UPDATE bookings SET status = 'ghosted' WHERE status = 'active' AND start_utc <= :cutoff AND first_presence_utc IS NULL AND end_utc > :now`
-   (`:cutoff = now − grace`). Run it either lazily, before every availability or booking query (simplest,
-   no background job), or from a small periodic task.
-4. **No data ≠ nobody there.** If the room had **no usable sensor data** during the grace period
-   (`HardwareUnavailableError`, stale, ingest not connected), do **not** ghost the booking. Same principle as
-   `unknown` occupancy: never release someone's room because we couldn't see it.
-5. **Label the source.** If the decision was based on simulated presence, the UI/demo must say so.
-6. **Tests:** fixed `now`, booking started 19 min ago → still active; 21 min ago with no presence → ghosted;
-   presence at minute 5 → stays active; no sensor data → stays active.
-
-Open questions for the team: should the person who booked be notified? Can they "check in" manually
-(e.g. a button) instead of being detected? Should a ghosted booking come back if they arrive late?
+No usable sensor reading (missing or stale) is occupancy `uncertain`. That never flags a no-show
+and never marks the room free. The presence reading is binary. There is no sound sensor, so
+quiet is not treated as empty. Demo bookings start 5 minutes ago, inside the grace period.
 
 ## Booking from the main page
 
