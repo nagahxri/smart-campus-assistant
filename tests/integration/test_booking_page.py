@@ -37,19 +37,19 @@ def test_booking_script_is_served(client):
 
 def test_booking_as_sent_by_ui_is_saved_and_listed_for_room(client):
     start, end = ui_slot()
-    body = {"room_id": "SR-104", "booked_by": "lena", "start": start, "end": end}
+    body = {"room_id": "STUR01", "booked_by": "lena", "start": start, "end": end}
 
     created = client.post("/api/v1/bookings", json=body)
 
     assert created.status_code == 201
     assert created.json()["title"] == "Room booking"  # UI omits an empty purpose
-    listed = client.get("/api/v1/bookings", params={"room_id": "SR-104", "status": "active"})
+    listed = client.get("/api/v1/bookings", params={"room_id": "STUR01", "status": "active"})
     assert [b["id"] for b in listed.json()] == [created.json()["id"]]
 
 
 def test_ui_booking_into_taken_slot_gets_readable_409(client):
     start, end = ui_slot()
-    body = {"room_id": "SR-104", "booked_by": "lena", "start": start, "end": end}
+    body = {"room_id": "STUR01", "booked_by": "lena", "start": start, "end": end}
     client.post("/api/v1/bookings", json=body)
 
     clash = client.post("/api/v1/bookings", json={**body, "booked_by": "max"})
@@ -79,7 +79,7 @@ def test_booking_across_midnight_is_saved(client):
     start = datetime(tomorrow.year, tomorrow.month, tomorrow.day, 22, 0, tzinfo=UTC)
     end = start + timedelta(hours=2)
     body = {
-        "room_id": "SR-104",
+        "room_id": "STUR01",
         "booked_by": "lena",
         "start": as_js_iso(start),
         "end": as_js_iso(end),

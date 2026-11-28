@@ -15,7 +15,7 @@ def start_server(tmp_path, demo: bool = False) -> TestClient:
     return TestClient(create_app(make_settings(tmp_path, demo_seed_bookings=demo)))
 
 
-def book(client: TestClient, room_id: str = "SR-104") -> dict:
+def book(client: TestClient, room_id: str = "STUR01") -> dict:
     start = datetime.now(UTC) + timedelta(hours=1)
     body = {
         "room_id": room_id,

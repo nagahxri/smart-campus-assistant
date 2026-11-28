@@ -1,8 +1,8 @@
 """Push one sensor reading to a running app (SENSOR_MODE=ingest).
 
 Usage (any OS, from the repo root):
-    uv run python scripts/send_reading.py HS-101 0.0
-    uv run python scripts/send_reading.py HS-101 1.0 --device-id psoc-e84-livelab
+    uv run python scripts/send_reading.py STUR02 0.0
+    uv run python scripts/send_reading.py STUR02 1.0 --device-id psoc-e84-livelab
 
 This is (a) a manual test tool and (b) the starting template for the real
 hardware bridge: once we know how the PSoC Edge E84 / Live Lab delivers data,

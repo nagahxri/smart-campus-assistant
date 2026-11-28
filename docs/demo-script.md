@@ -18,7 +18,7 @@ product evolves; rehearse with a timer.
 | 1 | 0:00–0:40 | **Problem.** Slide: student Lena needs a quiet room; the booking system says everything is taken | "Rooms are booked, but are they used? Around campus, booked rooms often sit empty." |
 | 2 | 0:40–1:20 | **User asks.** Type in the app: *"Where can I study right now?"* | "Lena asks our assistant in plain language." |
 | 3 | 1:20–2:30 | **Board provides input.** Live Lab tab: the PSoC™ Edge E84 producing the presence signal for Lecture Hall 101 | "This is the real board in Infineon Live Lab. It reports whether anyone is in the room." (Only say "real" if it is.) |
-| 4 | 2:30–3:20 | **Assistant processes.** Room card for HS-101 turns **Ghost booking**; source label shows `hardware` | "Booking says taken, the sensor says empty, so the assistant flags a ghost booking." |
+| 4 | 2:30–3:20 | **Assistant processes.** Room card for STUR02 turns **Reserved / Not in use**; source label shows `hardware` | "Booking says taken, the sensor says empty, so the assistant flags a ghost booking." |
 | 5 | 3:20–4:10 | **Useful answer.** Assistant suggests a free room / the ghost-booked room with a note | "Lena gets a room in seconds instead of walking the floor." |
 | 6 | 4:10–4:40 | **Wrap-up.** Architecture slide: board → bridge → app → assistant; what's next | "The board does the sensing. Without it, all we could show is the booking calendar." |
 

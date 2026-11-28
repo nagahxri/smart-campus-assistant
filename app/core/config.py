@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Repository root, resolved from this file - works regardless of the current
@@ -43,6 +43,8 @@ class Settings(BaseSettings):
 
     ai_provider: Literal["rule_based", "anthropic"] = "rule_based"
     ai_model: str = "claude-opus-5-5"
+    # Your own key, only for AI_PROVIDER=anthropic. Read from .env or the environment.
+    anthropic_api_key: SecretStr = SecretStr("")
 
     @property
     def resolved_database_path(self) -> Path:

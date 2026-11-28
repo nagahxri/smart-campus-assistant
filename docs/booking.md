@@ -28,7 +28,8 @@ auto-reloads; cancelling keeps the row with `status = 'cancelled'`. A room is ta
 a stored `active` booking overlaps the time you ask about.
 
 `DEMO_SEED_BOOKINGS=true` additionally creates **fake** bookings around "now" on every start
-(`is_demo = 1`: HS-101 and LAB-103 booked now, SR-102 in 3 h) for the ghost-booking demo.
+(`is_demo = 1`: every room marked `booked` in `app/services/room_catalog.py`, from 20 min ago
+to 1 h from now) for the ghost-booking demo.
 Switching it back off removes those fake rows on the next start; real bookings (`is_demo = 0`)
 are never deleted. Tests turn it on in `tests/conftest.py`.
 
@@ -58,7 +59,7 @@ Every request maps to one fixed, parameterised SQL statement. User values are pa
 | User request | Endpoint | SQL (constant in `bookings.py`) |
 |---|---|---|
 | "Which rooms are free from 14:00 to 15:00 with ≥ 20 seats?" | `GET /api/v1/bookings/availability?start=…&end=…&min_capacity=20&state=available` | `SQL_AVAILABILITY` |
-| "Book SR-102 from 14:00 to 15:00" | `POST /api/v1/bookings` | `SQL_ROOM_EXISTS` → `SQL_FIND_CONFLICT` → `SQL_INSERT_BOOKING`, in one `BEGIN IMMEDIATE` transaction |
+| "Book STUR01 from 14:00 to 15:00" | `POST /api/v1/bookings` | `SQL_ROOM_EXISTS` → `SQL_FIND_CONFLICT` → `SQL_INSERT_BOOKING`, in one `BEGIN IMMEDIATE` transaction |
 | "Show my bookings" | `GET /api/v1/bookings?booked_by=lena` | `SQL_LIST_BOOKINGS` |
 | "Show booking 7" | `GET /api/v1/bookings/7` | `SQL_GET_BOOKING` |
 | "Cancel booking 7" | `DELETE /api/v1/bookings/7` | `SQL_CANCEL_BOOKING` (status → `cancelled`; the row is kept) |

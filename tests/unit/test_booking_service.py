@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.models.schemas import BookingCreate, BookingStatus, RoomState
+from app.models.schemas import BookingCreate, BookingLifecycle, RoomState
 from app.services.bookings import (
     BookingNotActiveError,
     BookingNotFoundError,
@@ -45,45 +45,45 @@ def state_of(service: BookingService, room_id: str, start_hour: int, end_hour: i
 
 
 def test_booking_an_available_room_makes_it_taken(service):
-    assert state_of(service, "SR-102", 10, 11) == RoomState.AVAILABLE
+    assert state_of(service, "STUR01", 10, 11) == RoomState.AVAILABLE
 
-    booking = book(service, "SR-102", 10, 11)
+    booking = book(service, "STUR01", 10, 11)
 
-    assert booking.status == BookingStatus.ACTIVE
+    assert booking.status == BookingLifecycle.ACTIVE
     assert booking.booked_by == "lena"
-    assert state_of(service, "SR-102", 10, 11) == RoomState.TAKEN
+    assert state_of(service, "STUR01", 10, 11) == RoomState.TAKEN
 
 
 def test_taken_room_cannot_be_booked_for_an_overlapping_slot(service):
-    book(service, "SR-102", 10, 12)
+    book(service, "STUR01", 10, 12)
 
     with pytest.raises(RoomTakenError) as excinfo:
-        book(service, "SR-102", 11, 13, who="max")
+        book(service, "STUR01", 11, 13, who="max")
 
     assert excinfo.value.conflict.booked_by == "lena"
 
 
 def test_back_to_back_bookings_do_not_clash(service):
-    book(service, "SR-102", 10, 11)
+    book(service, "STUR01", 10, 11)
 
-    second = book(service, "SR-102", 11, 12, who="max")  # starts exactly when the first ends
+    second = book(service, "STUR01", 11, 12, who="max")  # starts exactly when the first ends
 
-    assert second.status == BookingStatus.ACTIVE
-    assert state_of(service, "SR-102", 12, 13) == RoomState.AVAILABLE
+    assert second.status == BookingLifecycle.ACTIVE
+    assert state_of(service, "STUR01", 12, 13) == RoomState.AVAILABLE
 
 
 def test_cancelling_frees_the_room(service):
-    booking = book(service, "SR-102", 10, 11)
+    booking = book(service, "STUR01", 10, 11)
 
     cancelled = service.cancel_booking(booking.id)
 
-    assert cancelled.status == BookingStatus.CANCELLED
-    assert state_of(service, "SR-102", 10, 11) == RoomState.AVAILABLE
-    book(service, "SR-102", 10, 11, who="max")  # bookable again
+    assert cancelled.status == BookingLifecycle.CANCELLED
+    assert state_of(service, "STUR01", 10, 11) == RoomState.AVAILABLE
+    book(service, "STUR01", 10, 11, who="max")  # bookable again
 
 
 def test_cancelling_twice_is_rejected(service):
-    booking = book(service, "SR-102", 10, 11)
+    booking = book(service, "STUR01", 10, 11)
     service.cancel_booking(booking.id)
 
     with pytest.raises(BookingNotActiveError):
@@ -97,13 +97,13 @@ def test_unknown_booking_raises(service):
 
 def test_ghosted_room_shows_ghosted_and_can_be_booked(service):
     # The 20-minute ghost rule isn't implemented yet, so we set the status by hand.
-    booking = book(service, "SR-102", 10, 11)
+    booking = book(service, "STUR01", 10, 11)
     with sqlite3.connect(service.db_path) as conn:
         conn.execute("UPDATE bookings SET status = 'ghosted' WHERE id = ?", (booking.id,))
 
-    assert state_of(service, "SR-102", 10, 11) == RoomState.GHOSTED
-    assert book(service, "SR-102", 10, 11, who="max").status == BookingStatus.ACTIVE
-    assert state_of(service, "SR-102", 10, 11) == RoomState.TAKEN
+    assert state_of(service, "STUR01", 10, 11) == RoomState.GHOSTED
+    assert book(service, "STUR01", 10, 11, who="max").status == BookingLifecycle.ACTIVE
+    assert state_of(service, "STUR01", 10, 11) == RoomState.TAKEN
 
 
 def test_unknown_room_raises(service):
@@ -113,32 +113,32 @@ def test_unknown_room_raises(service):
 
 def test_booking_in_the_past_is_rejected(service):
     with pytest.raises(InvalidBookingError):
-        book(service, "SR-102", 6, 7)  # ends before NOW (09:00)
+        book(service, "STUR01", 6, 7)  # ends before NOW (09:00)
 
 
 def test_room_id_is_treated_as_data_not_sql(service):
     with pytest.raises(RoomNotFoundError):
         book(service, "x'; DROP TABLE rooms;--", 10, 11)
 
-    assert len(service.availability(NOW, NOW + timedelta(hours=1))) == 4  # rooms still there
+    assert len(service.availability(NOW, NOW + timedelta(hours=1))) == 5  # rooms still there
 
 
 def test_availability_filters_by_state_and_capacity(service):
-    book(service, "SR-102", 10, 11)
+    book(service, "STUR01", 10, 11)
     start, end = NOW.replace(hour=10), NOW.replace(hour=11)
 
     taken = service.availability(start, end, state=RoomState.TAKEN)
-    big = service.availability(start, end, min_capacity=100)
+    big = service.availability(start, end, min_capacity=40)
 
-    assert [r.room_id for r in taken] == ["SR-102"]
-    assert [r.room_id for r in big] == ["HS-101"]
+    assert [r.room_id for r in taken] == ["STUR01"]
+    assert [r.room_id for r in big] == ["LECH31"]
 
 
 def test_list_bookings_filters_by_user(service):
-    book(service, "SR-102", 10, 11, who="lena")
-    book(service, "SR-104", 10, 11, who="max")
+    book(service, "STUR01", 10, 11, who="lena")
+    book(service, "SEMR01", 10, 11, who="max")
 
-    assert [b.room_id for b in service.list_bookings(booked_by="max")] == ["SR-104"]
+    assert [b.room_id for b in service.list_bookings(booked_by="max")] == ["SEMR01"]
 
 
 def test_old_database_is_upgraded_in_place(tmp_path):
@@ -150,7 +150,7 @@ def test_old_database_is_upgraded_in_place(tmp_path):
             " title TEXT NOT NULL, start_utc TEXT NOT NULL, end_utc TEXT NOT NULL,"
             " is_demo INTEGER NOT NULL DEFAULT 0);"
             "INSERT INTO bookings (room_id, title, start_utc, end_utc)"
-            " VALUES ('SR-102', 'Old booking', '2026-11-27T10:00:00+00:00',"
+            " VALUES ('STUR01', 'Old booking', '2026-11-27T10:00:00+00:00',"
             " '2026-11-27T11:00:00+00:00');"
         )
 

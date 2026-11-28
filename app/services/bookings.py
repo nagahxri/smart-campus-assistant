@@ -34,8 +34,8 @@ from pathlib import Path
 
 from app.models.schemas import (
     BookingCreate,
+    BookingLifecycle,
     BookingOut,
-    BookingStatus,
     RoomAvailability,
     RoomState,
 )
@@ -168,7 +168,7 @@ def _row_to_booking(row: sqlite3.Row) -> BookingOut:
         booked_by=row["booked_by"],
         start=datetime.fromisoformat(row["start_utc"]),
         end=datetime.fromisoformat(row["end_utc"]),
-        status=BookingStatus(row["status"]),
+        status=BookingLifecycle(row["status"]),
         created=datetime.fromisoformat(row["created_utc"]) if row["created_utc"] else None,
     )
 
@@ -234,7 +234,7 @@ class BookingService:
         self,
         room_id: str | None = None,
         booked_by: str | None = None,
-        status: BookingStatus | None = None,
+        status: BookingLifecycle | None = None,
     ) -> list[BookingOut]:
         params = {"room_id": room_id, "booked_by": booked_by, "status": status}
         with self._connect() as conn:

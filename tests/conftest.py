@@ -19,7 +19,7 @@ def make_settings(tmp_path, **overrides) -> Settings:
         "sensor_mode": "simulated",
         "ai_provider": "rule_based",
         "ingest_token": TEST_INGEST_TOKEN,
-        # Most tests rely on the fake demo bookings (HS-101, LAB-103 booked now).
+        # Most tests rely on the fake demo bookings (catalog rooms marked booked are booked now).
         "demo_seed_bookings": True,
     }
     values.update(overrides)

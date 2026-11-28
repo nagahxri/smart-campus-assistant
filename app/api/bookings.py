@@ -11,8 +11,8 @@ from pydantic import AwareDatetime
 from app.api.deps import get_booking_service
 from app.models.schemas import (
     BookingCreate,
+    BookingLifecycle,
     BookingOut,
-    BookingStatus,
     RoomAvailability,
     RoomState,
 )
@@ -64,7 +64,7 @@ def list_bookings(
     service: BookingServiceDep,
     room_id: str | None = None,
     booked_by: str | None = None,
-    status: BookingStatus | None = None,
+    status: BookingLifecycle | None = None,
 ) -> list[BookingOut]:
     return service.list_bookings(room_id, booked_by, status)
 

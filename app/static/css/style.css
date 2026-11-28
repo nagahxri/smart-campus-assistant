@@ -24,7 +24,7 @@ body {
   padding: 14px 20px; background: var(--accent); color: #fff;
 }
 .topbar h1 { font-size: 1.2rem; margin: 0; }
-.container { max-width: 960px; margin: 0 auto; padding: 20px 16px; }
+.container { max-width: 1100px; margin: 0 auto; padding: 20px 16px; }
 .card {
   background: var(--card); border-radius: var(--radius);
   padding: 18px 20px; margin-bottom: 18px;
@@ -49,10 +49,22 @@ button.secondary { background: #e4e7ec; color: var(--text); }
   background: #eef4fb; border-radius: 6px;
 }
 
-.rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
-.room { border: 1px solid #e4e7ec; border-radius: 8px; padding: 12px; }
+.rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.room { border: 1px solid #e4e7ec; border-left-width: 4px; border-radius: 8px; padding: 12px; }
 .room h3 { margin: 0 0 4px; font-size: 1rem; }
 .room p { margin: 6px 0 0; font-size: 0.88rem; }
+.room.status-free { border-left-color: var(--free); }
+.room.status-in_use,
+.room.status-occupied { border-left-color: var(--occupied); }
+.room.status-reserved_not_in_use,
+.room.status-ghost_booking { border-left-color: var(--ghost); }
+.room.status-unavailable,
+.room.status-unknown { border-left-color: var(--unknown); }
+.meta { color: var(--muted); }
+.reason { margin-top: 8px; }
+.equipment { margin-top: 10px; font-size: 0.88rem; }
+.equipment summary { cursor: pointer; color: var(--accent); }
+.equipment ul { margin: 8px 0 0; padding-left: 18px; }
 
 .badge {
   display: inline-block; padding: 3px 9px; border-radius: 999px;
@@ -60,10 +72,13 @@ button.secondary { background: #e4e7ec; color: var(--text); }
 }
 .badge-sim { background: #fdb022; color: #1d2330; }
 .badge-hw { background: #12b76a; }
-.status-free { background: var(--free); }
-.status-occupied { background: var(--occupied); }
-.status-ghost_booking { background: var(--ghost); }
-.status-unknown { background: var(--unknown); }
+.badge.status-free { background: var(--free); }
+.badge.status-occupied,
+.badge.status-in_use { background: var(--occupied); }
+.badge.status-ghost_booking,
+.badge.status-reserved_not_in_use { background: var(--ghost); }
+.badge.status-unknown,
+.badge.status-unavailable { background: var(--unknown); }
 .source { font-size: 0.75rem; color: var(--muted); }
 
 /* Room cards are clickable: they open the booking dialog. */

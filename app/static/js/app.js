@@ -2,9 +2,14 @@
 
 const LABELS = {
   free: "Free",
-  occupied: "Occupied",
-  ghost_booking: "Ghost booking",
-  unknown: "Unknown",
+  occupied: "In use",
+  ghost_booking: "Reserved / Not in use",
+  unknown: "Unavailable",
+  in_use: "In use",
+  reserved_not_in_use: "Reserved / Not in use",
+  unavailable: "Unavailable",
+  booked: "Booked",
+  not_booked: "Not booked",
 };
 
 function el(tag, attrs = {}, text = "") {
@@ -20,29 +25,69 @@ function formatTime(iso) {
   });
 }
 
+function formatStamp(iso) {
+  return new Date(iso).toLocaleString("de-AT", {
+    dateStyle: "medium", timeStyle: "short", timeZone: window.APP_TIMEZONE,
+  });
+}
+
+function statusKey(status) {
+  return status.room_status || status.occupancy;
+}
+
 function renderRoom(status) {
-  const card = el("div", { class: "room" });
-  card.append(el("h3", {}, status.room.name));
-  card.append(el("span", { class: `badge status-${status.occupancy}` }, LABELS[status.occupancy]));
-  card.append(el("p", {}, status.reason));
+  const room = status.room;
+  const key = statusKey(status);
+  const card = el("div", { class: `room status-${key}` });
+  card.append(el("h3", {}, room.name));
+  card.append(el("span", { class: `badge status-${key}` }, LABELS[key] || key));
+  if (room.room_type) card.append(el("p", {}, room.room_type));
+  card.append(el("p", { class: "meta" }, `ID ${room.id} · Capacity ${room.capacity}`));
+  if (status.occupancy_count !== null && status.occupancy_count !== undefined) {
+    card.append(el("p", {}, `Occupancy: ${status.occupancy_count} / ${room.capacity}`));
+  }
+  if (status.booking_status) {
+    card.append(el("p", {}, `Booking status: ${LABELS[status.booking_status] || status.booking_status}`));
+  }
   if (status.current_booking) {
     const b = status.current_booking;
     card.append(el("p", {}, `Booked: ${b.title} (${formatTime(b.start)}–${formatTime(b.end)})`));
   }
-  const source = status.data_source ? `Sensor source: ${status.data_source}` : "Sensor source: none";
-  card.append(el("p", { class: "source" }, source));
+  if (status.measured_at) {
+    card.append(el("p", { class: "source" }, `Last updated: ${formatStamp(status.measured_at)}`));
+  }
+  if (status.occupancy_source) {
+    card.append(el("p", { class: "source" }, `Occupancy source: ${status.occupancy_source} (sample data)`));
+  }
+  if (status.reason && status.reason !== "None") {
+    card.append(el("p", { class: "reason" }, status.reason));
+  }
+  if (room.inventory && room.inventory.length) {
+    const details = el("details", { class: "equipment" });
+    details.append(el("summary", {}, "Equipment"));
+    const list = el("ul");
+    room.inventory.forEach((item) => {
+      list.append(el("li", {}, `${item.name}: ${item.quantity}`));
+    });
+    details.append(list);
+    card.append(details);
+  }
   card.append(el("p", { class: "book-hint" }, "Book this room →"));
 
-  // The whole card opens the booking dialog (mouse, Enter or Space).
+  // The whole card opens the booking dialog (mouse, Enter or Space),
+  // except the "Equipment" section, which only expands/collapses.
+  const opensBooking = (event) => !event.target.closest("details");
   card.classList.add("bookable");
   card.setAttribute("role", "button");
   card.setAttribute("tabindex", "0");
-  card.setAttribute("aria-label", `Book ${status.room.name}`);
-  card.addEventListener("click", () => openBooking(status.room));
+  card.setAttribute("aria-label", `Book ${room.name}`);
+  card.addEventListener("click", (event) => {
+    if (opensBooking(event)) openBooking(room);
+  });
   card.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
+    if ((event.key === "Enter" || event.key === " ") && event.target === card) {
       event.preventDefault();
-      openBooking(status.room);
+      openBooking(room);
     }
   });
   return card;

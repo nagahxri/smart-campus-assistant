@@ -20,17 +20,26 @@ All JSON uses `snake_case`. Times are ISO-8601 **UTC** (`2026-11-27T17:31:22Z`);
   "unit": null, "source": "simulated" | "hardware", "device_id": "simulator", "timestamp": "..." }
 
 // RoomStatus
-{ "room": { "id": "HS-101", "name": "Lecture Hall 101", "building": "Main", "floor": 1, "capacity": 120 },
+{ "room": { "id": "LECH31", "name": "Lecture Hall 31", "building": "Main", "floor": 1, "capacity": 50,
+            "room_type": "Lecture hall",
+            "inventory": [ { "name": "Projector & screen", "quantity": "1" } ] },
   "occupancy": "free" | "occupied" | "ghost_booking" | "unknown",
-  "current_booking": { "room_id": "HS-101", "title": "...", "start": "...", "end": "..." } | null,
+  "current_booking": { "room_id": "LECH31", "title": "...", "start": "...", "end": "..." } | null,
   "presence": SensorReading | null,
   "data_source": "simulated" | "hardware" | null,
-  "reason": "Booked for 'Linear Algebra Tutorial', but nobody is detected." }
+  "reason": "",
+  "occupancy_count": 32,                       // sample people count, not a sensor reading
+  "booking_status": "booked" | "not_booked",   // from the calendar only; no booking source field
+  "room_status": "in_use" | "reserved_not_in_use" | "free" | "unavailable",
+  "occupancy_source": "Camera",                // sample label, not hardware
+  "measured_at": "2026-11-28T08:00:00Z" }
 ```
 
 Occupancy rules (`app/services/rooms.py::classify`):
-no presence reading → `unknown`; presence ≥ `PRESENCE_THRESHOLD` → `occupied`;
-else booked → `ghost_booking`; else → `free`.
+no presence reading → `unknown` (room status `unavailable`); presence ≥ `PRESENCE_THRESHOLD` → `occupied` (`in_use`);
+else booked → `ghost_booking` (`reserved_not_in_use`); else → `free`.
+`booking_status` follows the current booking and is not inferred from `occupancy_count`.
+There is no booking source field. `occupancy_count` and `occupancy_source` are sample display data.
 
 ## Endpoints
 
@@ -78,15 +87,15 @@ Rules, room states and the request → SQL mapping: [booking.md](booking.md).
 
 ```jsonc
 // BookingCreate (POST body). Times MUST include an offset (Z or +01:00); end > start; max 8 h
-{ "room_id": "SR-102", "booked_by": "lena", "title": "Exam prep",   // title optional
+{ "room_id": "STUR01", "booked_by": "lena", "title": "Exam prep",   // title optional
   "start": "2026-11-27T14:00:00+01:00", "end": "2026-11-27T15:00:00+01:00" }
 
 // BookingOut
-{ "id": 7, "room_id": "SR-102", "title": "Exam prep", "booked_by": "lena",
+{ "id": 7, "room_id": "STUR01", "title": "Exam prep", "booked_by": "lena",
   "start": "...Z", "end": "...Z", "status": "active" | "cancelled" | "ghosted", "created": "...Z" }
 
 // RoomAvailability
-{ "room_id": "SR-102", "room_name": "Seminar Room 102", "capacity": 30,
+{ "room_id": "STUR01", "room_name": "Study Room 1", "capacity": 14,
   "state": "available" | "taken" | "ghosted", "start": "...Z", "end": "...Z" }
 ```
 
@@ -104,7 +113,7 @@ Rules, room states and the request → SQL mapping: [booking.md](booking.md).
 Body `{"question": "Where can I study right now?"}` (1–500 chars) →
 ```json
 { "answer": "Study Room ... is free right now ...",
-  "recommendations": [ { "room_id": "SR-102", "room_name": "Seminar Room 102",
+  "recommendations": [ { "room_id": "STUR01", "room_name": "Study Room 1",
                          "occupancy": "free", "note": "Not booked and nobody detected." } ],
   "assistant": "rule_based" | "anthropic",
   "data_sources": ["simulated"] }

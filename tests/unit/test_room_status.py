@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
-from app.models.schemas import Booking, DataSource, Occupancy, SensorReading, SensorType
-from app.services.rooms import classify
+from app.models.schemas import Booking, DataSource, Occupancy, RoomUse, SensorReading, SensorType
+from app.services.rooms import classify, room_use_for
 
 NOW = datetime.now(UTC)
 BOOKING = Booking(
@@ -37,3 +37,10 @@ def test_presence_means_occupied_regardless_of_booking():
 
 def test_no_sensor_data_is_unknown_never_free():
     assert classify(None, None, 0.5)[0] is Occupancy.UNKNOWN
+
+
+def test_room_use_labels_match_occupancy():
+    assert room_use_for(Occupancy.OCCUPIED) is RoomUse.IN_USE
+    assert room_use_for(Occupancy.GHOST_BOOKING) is RoomUse.RESERVED_NOT_IN_USE
+    assert room_use_for(Occupancy.FREE) is RoomUse.FREE
+    assert room_use_for(Occupancy.UNKNOWN) is RoomUse.UNAVAILABLE
