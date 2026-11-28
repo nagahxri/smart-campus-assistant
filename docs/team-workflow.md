@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | 1 | macOS | **Backend + integration lead**: merges PRs, keeps `main` green, owns contracts | `feature/backend-api` | `app/api/`, `app/services/`, `app/models/`, `app/main.py` |
 | 2 | Windows 11 | **Frontend & demo UX**: UI, demo flow, slides | `feature/frontend` | `app/templates/`, `app/static/`, `docs/demo-script.md` |
-| 3 | Windows 11 | **AI assistant**: question handling, Claude integration, answer quality | `feature/ai-assistant` | `app/ai/` |
+| 3 | Windows 11 | **AI assistant**: question handling, local LLM (Ollama) integration, answer quality | `feature/ai-assistant` | `app/ai/` |
 | 4 | Linux | **Hardware**: Live Lab research, bridge, signal mapping | `feature/hardware-integration` | `app/hardware/`, bridge scripts, `docs/hardware-integration.md` |
 
 Everyone: writes tests for their area, reviews one other person's PRs, keeps their docs current.

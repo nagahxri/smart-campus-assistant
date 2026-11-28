@@ -8,7 +8,7 @@ flowchart LR
     U[Student / staff<br>browser] -->|GET / , fetch /api/v1| API
     subgraph App["FastAPI app (app/)"]
         API[api/ routes<br>thin] --> SVC[services/rooms.py<br>RoomService + classify]
-        API --> AI[ai/ Assistant<br>rule_based or anthropic]
+        API --> AI[ai/ Assistant<br>rule_based or ollama]
         AI --> SVC
         SVC --> REPO[services/repository.py<br>SQLite: rooms, bookings]
         SVC --> HW[hardware/ SensorAdapter]
@@ -55,8 +55,9 @@ and `.env`.
 - **Push-based hardware ingest**: we don't yet know how data leaves Live Lab, so any bridge
   (serial reader, log parser, script) can POST readings. See [hardware-integration.md](hardware-integration.md).
 - **Honest data labelling**: `DataSource` on every reading, shown in UI and assistant answers.
-- **Offline default AI**: `RuleBasedAssistant` works with no key/network; Claude is optional, and the app
-  falls back to the rule-based answer on any API error.
+- **Offline default AI**: `RuleBasedAssistant` works with no key/network; a local Ollama model is
+  optional (`AI_PROVIDER=ollama`, no key, no cloud), and the app falls back to the rule-based answer
+  if Ollama is down, slow, or contradicts the room data.
 - **Times**: stored/compared in UTC, shown in Europe/Vienna.
 - **SQLite with stdlib**: no ORM; DB file in `data/` (git-ignored), recreated and seeded at startup.
 

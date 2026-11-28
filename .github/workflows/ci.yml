@@ -38,7 +38,7 @@ jobs:
         with:
           enable-cache: true
       # Installs the version pinned in .python-version and fails if uv.lock is out of date.
-      - run: uv sync --locked --extra ai
+      - run: uv sync --locked
       - name: Check Python version
         run: uv run python -c "import sys; assert sys.version_info[:2] == (3, 12), sys.version; print(sys.version)"
       # Run the same scripts developers use, so the scripts themselves are tested on each OS.

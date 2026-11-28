@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time (and safe to re-run) setup for macOS and Linux.
-# Usage: ./scripts/setup.sh            (add --ai to also install the optional Claude SDK)
+# Usage: ./scripts/setup.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -24,11 +24,7 @@ info "Installing Python $(cat .python-version) via uv (skipped if already instal
 uv python install
 
 info "Creating/updating the virtual environment (.venv) from uv.lock"
-if [[ "${1:-}" == "--ai" ]]; then
-  uv sync --extra ai
-else
-  uv sync
-fi
+uv sync
 
 if [[ ! -f .env ]]; then
   info "Creating .env from .env.example"

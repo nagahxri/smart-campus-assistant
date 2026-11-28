@@ -1,7 +1,5 @@
 # One-time (and safe to re-run) setup for Windows (PowerShell 5.1 or 7+).
 # Usage:  powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
-#         add -Ai to also install the optional Claude SDK
-param([switch]$Ai)
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
@@ -28,7 +26,7 @@ Info "Installing the pinned Python version via uv (skipped if already installed)
 uv python install; Check-Exit "uv python install"
 
 Info "Creating/updating the virtual environment (.venv) from uv.lock"
-if ($Ai) { uv sync --extra ai } else { uv sync }
+uv sync
 Check-Exit "uv sync"
 
 if (-not (Test-Path -LiteralPath ".env")) {

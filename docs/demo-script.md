@@ -34,7 +34,7 @@ product evolves; rehearse with a timer.
 |---|---|
 | Live Lab down / no slot | Play the backup video of the board; switch the app to `SENSOR_FALLBACK_TO_SIMULATION=true`; badge shows simulated |
 | Wi-Fi down | Everything runs on localhost; use the default `AI_PROVIDER=rule_based` (no network needed) |
-| Claude API error | App automatically falls back to the rule-based answer |
+| Ollama not running / too slow | App automatically falls back to the rule-based answer |
 | App crashes | `Ctrl+C`, `uv run python -m app` (starts in ~2 s; demo bookings are re-seeded) |
 
 ## Likely jury questions (prepare answers)

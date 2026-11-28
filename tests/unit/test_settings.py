@@ -1,25 +1,24 @@
 from app.core.config import Settings
 
 
-def test_reads_anthropic_api_key_from_env_file(tmp_path, monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    env_file = tmp_path / ".env"
-    env_file.write_text("ANTHROPIC_API_KEY=sk-test-from-env-file\n", encoding="utf-8")
-
-    settings = Settings(_env_file=env_file)
-
-    assert settings.anthropic_api_key.get_secret_value() == "sk-test-from-env-file"
-
-
-def test_anthropic_api_key_is_hidden_in_repr():
-    settings = Settings(_env_file=None, anthropic_api_key="sk-test-secret")
-
-    assert "sk-test-secret" not in repr(settings)
-
-
-def test_anthropic_api_key_defaults_to_empty(monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+def test_ollama_defaults_point_to_local_server(monkeypatch):
+    for name in ("AI_PROVIDER", "OLLAMA_URL", "OLLAMA_MODEL"):
+        monkeypatch.delenv(name, raising=False)
 
     settings = Settings(_env_file=None)
 
-    assert settings.anthropic_api_key.get_secret_value() == ""
+    assert settings.ai_provider == "rule_based"
+    assert settings.ollama_url == "http://127.0.0.1:11434"
+    assert settings.ollama_model == "llama3.2:3b"
+
+
+def test_reads_ollama_settings_from_env_file(tmp_path, monkeypatch):
+    for name in ("AI_PROVIDER", "OLLAMA_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text("AI_PROVIDER=ollama\nOLLAMA_MODEL=qwen2.5:3b\n", encoding="utf-8")
+
+    settings = Settings(_env_file=env_file)
+
+    assert settings.ai_provider == "ollama"
+    assert settings.ollama_model == "qwen2.5:3b"

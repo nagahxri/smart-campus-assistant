@@ -10,15 +10,15 @@ logger = logging.getLogger(__name__)
 
 
 def build_assistant(settings: Settings) -> Assistant:
-    if settings.ai_provider == "anthropic":
-        api_key = settings.anthropic_api_key.get_secret_value()
-        if not api_key:
-            logger.warning("ANTHROPIC_API_KEY not set; using rule-based assistant.")
-            return RuleBasedAssistant()
-        try:
-            from app.ai.anthropic_assistant import AnthropicAssistant
+    if settings.ai_provider == "ollama":
+        from app.ai.ollama_assistant import OllamaAssistant
 
-            return AnthropicAssistant(model=settings.ai_model, api_key=api_key)
-        except Exception as exc:  # missing package or invalid client config
-            logger.error("Cannot start Anthropic assistant (%s); using rule-based.", exc)
+        try:
+            return OllamaAssistant(
+                base_url=settings.ollama_url,
+                model=settings.ollama_model,
+                timeout_seconds=settings.ollama_timeout_seconds,
+            )
+        except ValueError as exc:
+            logger.error("Cannot start Ollama assistant (%s); using rule-based.", exc)
     return RuleBasedAssistant()
