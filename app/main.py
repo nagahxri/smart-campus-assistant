@@ -17,6 +17,7 @@ from app.api import assistant, bookings, health, lost_found, pages, rooms, senso
 from app.core.config import PROJECT_ROOT, Settings, get_settings
 from app.core.logging import configure_logging
 from app.hardware.factory import build_sensor_adapter
+from app.services.board import BoardService
 from app.services.bookings import BookingService
 from app.services.repository import RoomRepository
 from app.services.rooms import RoomService
@@ -40,6 +41,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sensor_adapter = sensor_adapter
     app.state.room_service = RoomService(repository, sensor_adapter, settings.presence_threshold)
     app.state.booking_service = BookingService(settings.resolved_database_path)
+    app.state.board_service = BoardService(
+        app.state.booking_service, settings.ghost_grace_seconds, settings.timezone
+    )
     app.state.assistant = build_assistant(settings)
     app.state.templates = Jinja2Templates(directory=APP_DIR / "templates")
 

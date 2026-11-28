@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS bookings (
     booked_by TEXT,                       -- who booked it (free text, no login yet)
     status TEXT NOT NULL DEFAULT 'active' -- active | cancelled | ghosted
         CHECK (status IN ('active', 'cancelled', 'ghosted')),
-    created_utc TEXT                      -- when the booking was made
+    created_utc TEXT,                     -- when the booking was made
+    checked_in_utc TEXT,                  -- when someone checked in (room board)
+    ghosted_utc TEXT                      -- when the room board released it (no-show)
 );
 """
 
@@ -51,6 +53,8 @@ BOOKING_COLUMNS_ADDED_LATER = {
         "CHECK (status IN ('active', 'cancelled', 'ghosted'))"
     ),
     "created_utc": "ALTER TABLE bookings ADD COLUMN created_utc TEXT",
+    "checked_in_utc": "ALTER TABLE bookings ADD COLUMN checked_in_utc TEXT",
+    "ghosted_utc": "ALTER TABLE bookings ADD COLUMN ghosted_utc TEXT",
 }
 
 # Speeds up the "is this room free between X and Y?" query.
@@ -170,3 +174,16 @@ class RoomRepository:
             start=datetime.fromisoformat(row["start_utc"]),
             end=datetime.fromisoformat(row["end_utc"]),
         )
+
+    def ghost_released_at(self, room_id: str, at: datetime | None = None) -> datetime | None:
+        """When the room board released a booking overlapping `at` (no-show), else None."""
+        at_iso = (at or datetime.now(UTC)).isoformat()
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT ghosted_utc FROM bookings "
+                "WHERE room_id = ? AND status = 'ghosted' AND ghosted_utc IS NOT NULL "
+                "AND start_utc <= ? AND end_utc > ? "
+                "ORDER BY ghosted_utc DESC LIMIT 1",
+                (room_id, at_iso, at_iso),
+            ).fetchone()
+        return datetime.fromisoformat(row["ghosted_utc"]) if row else None

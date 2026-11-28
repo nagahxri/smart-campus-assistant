@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import AwareDatetime
 
-from app.api.deps import get_booking_service
+from app.api.deps import get_booking_service, require_ingest_token
 from app.models.schemas import (
     BookingCreate,
     BookingLifecycle,
@@ -91,5 +91,29 @@ def cancel_booking(booking_id: int, service: BookingServiceDep) -> BookingOut:
     """Cancel a booking; the room becomes available again for that slot."""
     try:
         return service.cancel_booking(booking_id)
+    except BookingError as exc:
+        raise _http_error(exc) from exc
+
+
+# --- Room board events (simulated XIAO ESP32-S3, docs/velxio-board.md) ---------
+# The board decides; these endpoints record the decision. Token required.
+
+
+@router.post("/{booking_id}/check-in", dependencies=[Depends(require_ingest_token)])
+def check_in(booking_id: int, service: BookingServiceDep) -> BookingOut:
+    """Someone is in the room (board button or presence). Idempotent.
+    409 if the booking is not active or not running right now."""
+    try:
+        return service.check_in(booking_id)
+    except BookingError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.post("/{booking_id}/ghost", dependencies=[Depends(require_ingest_token)])
+def mark_ghosted(booking_id: int, service: BookingServiceDep) -> BookingOut:
+    """The room board saw nobody within the grace period: release the room.
+    409 unless the booking is active, has started, has not ended and nobody checked in."""
+    try:
+        return service.mark_ghosted(booking_id)
     except BookingError as exc:
         raise _http_error(exc) from exc

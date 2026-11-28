@@ -1,0 +1,71 @@
+"""What the room board (simulated XIAO ESP32-S3 in Velxio) shows and polls.
+
+The board runs the room's state machine itself (docs/velxio-board.md). This
+service only gives it the booking facts it needs, in a small flat shape, and
+never decides anything about presence or ghost bookings.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from app.models.schemas import BoardBooking, BoardView, BookingOut, RoomState
+from app.services.bookings import BookingService
+
+# Window used to ask "what is the room's booking state at this moment?".
+_NOW_WINDOW = timedelta(seconds=1)
+
+
+def _board_booking(booking: BookingOut | None, tz: ZoneInfo) -> BoardBooking | None:
+    if booking is None:
+        return None
+    return BoardBooking(
+        id=booking.id,
+        title=booking.title,
+        booked_by=booking.booked_by,
+        start=booking.start,
+        end=booking.end,
+        start_local=booking.start.astimezone(tz).strftime("%H:%M"),
+        end_local=booking.end.astimezone(tz).strftime("%H:%M"),
+    )
+
+
+class BoardService:
+    def __init__(self, bookings: BookingService, ghost_grace_seconds: int, timezone: str) -> None:
+        self.bookings = bookings
+        self.ghost_grace_seconds = ghost_grace_seconds
+        self.tz = ZoneInfo(timezone)
+
+    def view(self, room_id: str, now: datetime | None = None) -> BoardView:
+        """Raises RoomNotFoundError for an unknown room."""
+        now = now or datetime.now(UTC)
+        room_name = self.bookings.room_name(room_id)
+        current = self.bookings.current_booking(room_id, now)
+        upcoming = self.bookings.next_booking(room_id, now)
+        state = self._booking_state(room_id, now)
+
+        checked_in = current is not None and current.checked_in_at is not None
+        since_start = int((now - current.start).total_seconds()) if current else None
+        until_release = None
+        if current is not None and not checked_in and since_start is not None:
+            until_release = max(0, self.ghost_grace_seconds - since_start)
+
+        return BoardView(
+            room_id=room_id,
+            room_name=room_name,
+            booking_state=state,
+            current_booking=_board_booking(current, self.tz),
+            next_booking=_board_booking(upcoming, self.tz),
+            checked_in=checked_in,
+            seconds_since_start=since_start,
+            seconds_until_ghost_release=until_release,
+            ghost_grace_seconds=self.ghost_grace_seconds,
+            server_time=now.astimezone(UTC),
+        )
+
+    def _booking_state(self, room_id: str, now: datetime) -> RoomState:
+        for row in self.bookings.availability(now, now + _NOW_WINDOW):
+            if row.room_id == room_id:
+                return row.state
+        return RoomState.AVAILABLE
