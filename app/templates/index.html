@@ -15,9 +15,48 @@
     <h2>Rooms on this floor</h2>
     <button id="refresh" class="secondary" type="button">Refresh</button>
   </div>
-  <p class="muted">Times shown in {{ timezone }}. Status combines bookings with live presence data.</p>
+  <p class="muted">Times shown in {{ timezone }}. Status combines bookings with live presence data.
+    Click a room to book it.</p>
   <div id="rooms" class="rooms"><p class="muted">Loading…</p></div>
 </section>
+
+<dialog id="booking-dialog" class="booking-dialog" aria-labelledby="booking-heading">
+  <form id="booking-form" method="dialog">
+    <div class="row">
+      <h2 id="booking-heading">Book a room</h2>
+      <button id="booking-close" class="secondary" type="button" aria-label="Close">✕</button>
+    </div>
+    <p id="booking-room-info" class="muted"></p>
+
+    <div class="form-grid">
+      <label>Date
+        <input id="booking-date" type="date" required>
+      </label>
+      <label>From
+        <input id="booking-start" type="time" step="900" required>
+      </label>
+      <label>To
+        <input id="booking-end" type="time" step="900" required>
+      </label>
+      <label>Your name
+        <input id="booking-name" type="text" maxlength="100" required autocomplete="name">
+      </label>
+      <label class="span-2">Purpose (optional)
+        <input id="booking-title" type="text" maxlength="200" placeholder="Room booking">
+      </label>
+    </div>
+
+    <h3 class="day-heading">Already booked that day</h3>
+    <ul id="booking-day-list" class="day-list"></ul>
+
+    <p id="booking-message" class="form-message" role="status" hidden></p>
+    <div class="actions">
+      <button id="booking-cancel" class="secondary" type="button">Cancel</button>
+      <button id="booking-submit" type="submit">Book</button>
+    </div>
+    <p class="source">Times in {{ timezone }}. Max. 8 hours per booking.</p>
+  </form>
+</dialog>
 {% endblock %}
 {% block scripts %}
 <script>window.APP_TIMEZONE = {{ timezone | tojson }};</script>

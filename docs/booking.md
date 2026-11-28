@@ -86,9 +86,20 @@ Design for whoever implements it:
 Open questions for the team: should the person who booked be notified? Can they "check in" manually
 (e.g. a button) instead of being detected? Should a ghosted booking come back if they arrive late?
 
+## Booking from the main page
+
+Click any room card on http://127.0.0.1:8000/ to open the booking dialog (`app/templates/index.html`,
+`app/static/js/app.js`). Pick a date, start and end time (in the campus timezone, `TIMEZONE`, even if the
+laptop is set to another one), your name and an optional purpose, then **Book**.
+
+- The dialog lists the room's active bookings for the chosen day, so you can see which slots are taken.
+- `app.js` converts the chosen campus-local time to UTC and sends a normal `POST /api/v1/bookings`;
+  the server's rules (409 on a clash, 422 on bad times, max. 8 h) apply unchanged and their message is shown.
+- Your name is remembered in the browser (`localStorage`) for the next booking. It is not a login.
+- Bookings that cross midnight aren't possible from the dialog (end must be after start on the same day).
+
 ## Not included (yet)
 
 - **No login.** `booked_by` is whatever the client sends, and anyone can cancel any booking. That's fine for
   the demo; real use needs authentication.
 - No recurring bookings, no maximum bookings per user. A single booking is limited to 8 hours.
-- No UI yet; use http://127.0.0.1:8000/docs to try it.
