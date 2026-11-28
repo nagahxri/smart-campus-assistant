@@ -18,7 +18,7 @@ detect **ghost bookings** (rooms that are booked but empty). Users ask an assist
 Every sensor reading is tagged `simulated`, `simulated_board` or `hardware`, and the UI always shows which one is in use.
 
 **Room board (simulated, Velxio).** Without Live Lab access, our room board is a **simulated Seeed XIAO
-ESP32-S3** in the [Velxio](https://velxio.dev) browser simulator (`firmware/velxio_room_board/`). The room logic
+ESP32-S3 Sense** in the [Velxio](https://velxio.dev) browser simulator (`firmware/velxio_room_board/`). The room logic
 runs on the board itself. It reads a presence input (a button or potentiometer, clearly labelled as a simulated sensor),
 counts down the grace period after a booking starts, checks people in or releases the booking as a ghost booking,
 and shows the state on a NeoPixel and an OLED. It talks to the backend through a Cloudflare quick tunnel; the
@@ -87,7 +87,7 @@ app/            FastAPI app: api/ (routes) · services/ (logic, SQLite) · hardw
                 ai/ (assistants) · models/ (shared schemas) · core/ (config, logging) · templates/ · static/
 tests/          unit/ · integration/ · test_health.py
 scripts/        setup / run / test for bash (.sh) and PowerShell (.ps1), send_reading.py
-firmware/       velxio_room_board/: Arduino sketch for the simulated XIAO ESP32-S3 room board
+firmware/       velxio_room_board/: Arduino sketch for the simulated XIAO ESP32-S3 Sense room board
 docs/           architecture, onboarding, team workflow, API contracts, hardware, timeline, demo, testing
 .claude/        shared Claude Code rules and skills (/feature /review /testing /integration)
 .github/        CI workflow, PR and issue templates

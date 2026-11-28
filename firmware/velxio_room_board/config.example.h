@@ -21,7 +21,7 @@
 #define INGEST_TOKEN "replace-with-your-ingest-token"
 // Must exist in the backend's rooms table (e.g. STUR01, STUR02, SEMR01, LECH31, CLAB01).
 #define ROOM_ID "STUR02"
-#define DEVICE_ID "velxio-xiao-esp32s3"
+#define DEVICE_ID "velxio-xiao-esp32s3-sense"
 
 // --- Timing -----------------------------------------------------------------------
 // Live updates: the board long-polls GET /rooms/{id}/board?wait=LONGPOLL_WAIT_S and the
@@ -43,7 +43,7 @@
 #define PRESENCE_INPUT 0
 #define PRESENCE_THRESHOLD 0.5f      // same as the backend's PRESENCE_THRESHOLD
 
-// --- Pins (Seeed XIAO ESP32-S3; GPIO numbers, XIAO label in the comment) -----------
+// --- Pins (Seeed XIAO ESP32-S3 Sense; GPIO numbers, XIAO label in the comment) -----------
 #define PIN_CHECKIN_BUTTON 2   // D1  "I'm here" button to GND (internal pull-up)
 #define PIN_PRESENCE_BUTTON 3  // D2  "presence (simulated sensor)" button to GND
 #define PIN_PRESENCE_POT 1     // D0/A0 potentiometer wiper (only if PRESENCE_INPUT 1)
@@ -56,3 +56,10 @@
 #define PIN_TFT_SCK 7          // D8
 #define PIN_TFT_MISO 8         // D9 (optional, the sketch never reads from the display)
 #define PIN_TFT_MOSI 9         // D10
+
+// XIAO ESP32-S3 Sense expansion board (camera + microSD + PDM microphone).
+// The microSD slot shares the SPI pins D8/D9/D10 with the TFT; its chip select is
+// GPIO21 (also the user LED). The sketch drives it HIGH so the card never answers.
+// Also reserved on the Sense: GPIO41/42 (microphone) and the camera's internal GPIOs.
+// None of the pins above use them. Camera and microphone are NOT used (unverified in Velxio).
+#define PIN_SD_CS 21

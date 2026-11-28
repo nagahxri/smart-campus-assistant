@@ -1,7 +1,7 @@
-# Room board demo: simulated XIAO ESP32-S3 in Velxio
+# Room board demo: simulated XIAO ESP32-S3 Sense in Velxio
 
 We have no physical PSoC™ Edge E84 and no Infineon Live Lab access. The room board is therefore a
-**simulated Seeed XIAO ESP32-S3** running in the [Velxio](https://velxio.dev) browser simulator
+**simulated Seeed XIAO ESP32-S3 Sense** running in the [Velxio](https://velxio.dev) browser simulator
 (the jury rubric allows simulated boards). Its data is always labelled **`simulated_board`**, and the
 UI shows the badge **"Simulated board (Velxio)"**. It is never shown as hardware.
 
@@ -19,7 +19,7 @@ this request, so buttons, presence and the countdown keep working while it waits
 ```
  Velxio (browser)                          cloudflared quick tunnel          laptop
  ┌──────────────────────────┐   HTTPS     ┌──────────────────────┐  HTTP   ┌─────────────────────────┐
- │ XIAO ESP32-S3 sketch     │ ──────────> │ https://*.trycloud-  │ ──────> │ FastAPI 127.0.0.1:8000  │
+ │ XIAO ESP32-S3 Sense sketch     │ ──────────> │ https://*.trycloud-  │ ──────> │ FastAPI 127.0.0.1:8000  │
  │ buttons/pot → presence   │             │ flare.com            │         │ SQLite bookings         │
  │ state machine, NeoPixel, │ <────────── │                      │ <────── │ assistant + web UI      │
  │ ILI9341 monitor, serial  │             └──────────────────────┘         └─────────────────────────┘
@@ -101,7 +101,9 @@ the copy of `config.example.h` you paste with it. The sketch includes `config.ex
 
 ## 4. Build the circuit in Velxio
 
-Open velxio.dev, create a project with the **Seeed XIAO ESP32-S3**, paste
+Open velxio.dev, create a project with the **Seeed XIAO ESP32-S3 Sense**. The Sense is the XIAO ESP32-S3
+plus an expansion board with a camera, microSD slot and microphone; the chip and the D0–D10 pins are the same.
+In the Arduino IDE / arduino-cli both use the board `XIAO_ESP32S3`. Paste
 `velxio_room_board.ino` (+ the config file), add the libraries from the firmware README
 (ArduinoJson **7.x**, Adafruit NeoPixel, Adafruit GFX, Adafruit ILI9341) and wire:
 
@@ -118,6 +120,10 @@ Open velxio.dev, create a project with the **Seeed XIAO ESP32-S3**, paste
 | | MISO (SDO) | D9 | 8 | optional: the sketch never reads from the display |
 | | RST | 3V3 | – | `PIN_TFT_RST -1`. If Velxio's part needs a GPIO, set `PIN_TFT_RST` (avoid D6/D7, they're the UART pins) |
 | | VCC, LED (backlight) / GND | 3V3 / GND | – | |
+
+**Sense-specific pins.** The microSD slot on the Sense shares D8/D9/D10 (SPI) with the TFT. Its chip select
+is GPIO21 (also the user LED); the sketch drives GPIO21 HIGH so the card stays out of the way (`PIN_SD_CS`).
+GPIO41/42 (microphone) and the camera's GPIOs are left alone; none of the pins above use them.
 
 Label the second button / potentiometer **"presence (simulated sensor)"** in the circuit, so nobody
 mistakes it for a real sensor. Pins are only set in `config.h`; change them there if Velxio's part
@@ -159,9 +165,10 @@ layout makes another pin easier.
 
 | Part | Status |
 |---|---|
-| Board (XIAO ESP32-S3), its CPU, Wi-Fi, buttons, potentiometer, NeoPixel, ILI9341 monitor | **Simulated** in Velxio (browser) |
+| Board (XIAO ESP32-S3 Sense), its CPU, Wi-Fi, buttons, potentiometer, NeoPixel, ILI9341 monitor | **Simulated** in Velxio (browser) |
 | Live updates backend → board | **Real**: HTTP long-poll through the tunnel; the backend answers on every room status change |
-| Presence sensor | **Simulated input**: a button or potentiometer labelled "presence (simulated sensor)". No PIR, no camera |
+| Presence sensor | **Simulated input**: a button or potentiometer labelled "presence (simulated sensor)". No PIR |
+| Sense camera, microphone, microSD | **Not used.** Camera support in Velxio is unverified. `read_presence()` is the one place to plug the camera in later |
 | Sensor data in the app | Labelled `simulated_board`; UI badge "Simulated board (Velxio)" |
 | Firmware logic (state machine, grace period, ghost decision, check-in) | **Real code** running on the simulated board |
 | Backend (FastAPI, SQLite bookings, REST API, assistant, web UI) | **Real**, running on our laptop |

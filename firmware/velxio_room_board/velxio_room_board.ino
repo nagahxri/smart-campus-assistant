@@ -1,4 +1,4 @@
-// Smart Campus room board - Seeed XIAO ESP32-S3 (Arduino-ESP32 core 3.x),
+// Smart Campus room board - Seeed XIAO ESP32-S3 Sense (Arduino-ESP32 core 3.x),
 // running in the Velxio browser simulator. SIMULATED board, not physical hardware.
 //
 // The board senses, decides and responds itself:
@@ -186,8 +186,9 @@ bool takePress(Button& b) {
 }
 
 // ---------------------------------------------------------------------------
-// Presence: the ONLY place that knows which sensor is used. Swap in a camera or
-// PIR here later; return PRESENCE_UNKNOWN whenever the sensor has no valid data.
+// Presence: the ONLY place that knows which sensor is used. The Sense's onboard
+// camera is the intended replacement later (not verified in Velxio, so not used yet);
+// return PRESENCE_UNKNOWN whenever the sensor has no valid data.
 // ---------------------------------------------------------------------------
 
 PresenceReading read_presence() {
@@ -606,7 +607,7 @@ void drawFooter(const PresenceReading& p) {
 void setup() {
   Serial.begin(115200);
   delay(200);
-  Serial.println("[boot] Smart Campus room board (SIMULATED XIAO ESP32-S3, Velxio)");
+  Serial.println("[boot] Smart Campus room board (SIMULATED XIAO ESP32-S3 Sense, Velxio)");
   Serial.printf("[boot] room=%s grace=%ds long-poll=%ds\n", ROOM_ID, GHOST_GRACE_SECONDS,
                 LONGPOLL_WAIT_S);
 
@@ -621,6 +622,9 @@ void setup() {
   pixels.clear();
   pixels.show();
 
+  // Sense: keep the microSD card (same SPI bus) deselected so only the TFT talks.
+  pinMode(PIN_SD_CS, OUTPUT);
+  digitalWrite(PIN_SD_CS, HIGH);
   SPI.begin(PIN_TFT_SCK, PIN_TFT_MISO, PIN_TFT_MOSI, PIN_TFT_CS);
   tft.begin();
   tft.setRotation(1);  // landscape 320x240

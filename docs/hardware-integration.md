@@ -1,6 +1,6 @@
 # Hardware integration: Infineon PSoC™ Edge E84 via Infineon Live Lab
 
-> **Current demo path (no Live Lab access):** a **simulated** Seeed XIAO ESP32-S3 in the Velxio browser
+> **Current demo path (no Live Lab access):** a **simulated** Seeed XIAO ESP32-S3 Sense in the Velxio browser
 > simulator acts as the room board (path C below, with a simulated board). Its readings are labelled
 > `simulated_board`, never `hardware`. See [velxio-board.md](velxio-board.md).
 > Everything below about the PSoC™ Edge E84 is still unverified.

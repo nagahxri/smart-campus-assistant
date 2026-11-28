@@ -1,6 +1,6 @@
-# Room board firmware (SIMULATED XIAO ESP32-S3 in Velxio)
+# Room board firmware (SIMULATED XIAO ESP32-S3 Sense in Velxio)
 
-Arduino sketch for a **Seeed XIAO ESP32-S3** (Arduino-ESP32 core **3.x**) that runs in the
+Arduino sketch for a **Seeed XIAO ESP32-S3 Sense** (Arduino-ESP32 core **3.x**) that runs in the
 [Velxio](https://velxio.dev) browser simulator. It is a **simulated board**: its readings are
 stored as `source: "simulated_board"` and the UI says "Simulated board (Velxio)".
 
@@ -35,6 +35,9 @@ single-file editor still compiles. Never commit real values in either file.
 | **ArduinoJson 7.x** (Benoit Blanchon) | uses the v7 `JsonDocument` API; v6 will NOT compile |
 | **Adafruit NeoPixel** | 1 pixel |
 | **Adafruit GFX Library** + **Adafruit ILI9341** | 320×240 SPI TFT monitor (landscape) |
+
+Board: XIAO ESP32-S3 **Sense** (Arduino board `XIAO_ESP32S3`). GPIO21 (microSD chip select on the Sense's
+SPI bus) is held HIGH so the SD card never talks over the TFT. Camera, microSD and microphone are not used.
 
 No `ledcSetup` / `ledcAttachPin` (removed in core 3.x). No PIR or camera (not verified in Velxio):
 presence comes from a button or a potentiometer behind `read_presence()`.

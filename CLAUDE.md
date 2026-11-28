@@ -35,7 +35,7 @@ browser (Jinja2 page + app.js) ──HTTP──> app/api/*  (thin routes)
 - `app/hardware/` — `base.py` interface, `simulated.py`, `ingest.py`, `factory.py`. All board-specific code lives here and nowhere else.
 - `app/ai/` — `base.py` interface, `rule_based.py` (default, offline), `ollama_assistant.py` (optional local LLM), `room_facts.py` (equipment/requirements), `prompt.py` (privacy-safe LLM payload + reply checks).
 - `app/api/` — routers: `health`, `rooms` (incl. `GET /rooms/{id}/board`), `bookings` (incl. board events `check-in` / `ghost`), `sensors`, `assistant`, `lost_found`, `pages`.
-- `app/services/board.py` — flat booking view for the room board; `firmware/velxio_room_board/` — simulated XIAO ESP32-S3 sketch (docs/velxio-board.md).
+- `app/services/board.py` — flat booking view for the room board; `firmware/velxio_room_board/` — simulated XIAO ESP32-S3 Sense sketch (docs/velxio-board.md).
 - `app/services/bookings.py` — room booking: request → parameterised SQL; rules in `docs/booking.md`.
 - `tests/` — `unit/`, `integration/`, `test_health.py`, fixtures in `conftest.py`.
 

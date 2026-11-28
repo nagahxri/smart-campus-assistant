@@ -19,7 +19,7 @@ Room states for a time window (full rules in docs/booking.md):
 Two time ranges overlap when   existing.start < new.end  AND  existing.end > new.start
 (bookings are [start, end): one ending at 10:00 doesn't clash with one starting at 10:00).
 
-GHOST RULE: the ROOM BOARD (simulated XIAO ESP32-S3, docs/velxio-board.md) decides
+GHOST RULE: the ROOM BOARD (simulated XIAO ESP32-S3 Sense, docs/velxio-board.md) decides
 that nobody came within the grace period and calls POST /bookings/{id}/ghost. This
 service only records that decision (mark_ghosted) and refuses it when it can't be
 right (not active, not started, already over, or already checked in).

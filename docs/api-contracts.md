@@ -19,7 +19,7 @@ All JSON uses `snake_case`. Times are ISO-8601 **UTC** (`2026-11-27T17:31:22Z`);
 { "room_id": "HS-101", "sensor_type": "presence", "value": 0.0,   // presence: 0 = nobody .. 1 = someone
   "unit": null, "source": "simulated" | "hardware" | "simulated_board",
   "device_id": "simulator", "timestamp": "..." }
-// "simulated_board" = the simulated XIAO ESP32-S3 room board in Velxio (docs/velxio-board.md)
+// "simulated_board" = the simulated XIAO ESP32-S3 Sense room board in Velxio (docs/velxio-board.md)
 
 // RoomStatus
 { "room": { "id": "LECH31", "name": "Lecture Hall 31", "building": "Main", "floor": 1, "capacity": 50,

@@ -85,7 +85,7 @@ quiet is not treated as empty. Demo bookings start 5 minutes ago, inside the gra
 
 ## Ghost release: decided by the room board
 
-Only the **room board** (simulated XIAO ESP32-S3, [velxio-board.md](velxio-board.md)) releases a no-show.
+Only the **room board** (simulated XIAO ESP32-S3 Sense, [velxio-board.md](velxio-board.md)) releases a no-show.
 It watches presence, runs its own countdown (`GHOST_GRACE_SECONDS` in its `config.h`, 60 s in the demo) and
 calls `POST /api/v1/bookings/{id}/ghost`. The backend only records that decision
 (`BookingService.mark_ghosted`, `SQL_MARK_GHOSTED`): status → `ghosted`, the slot is released and anyone can

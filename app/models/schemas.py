@@ -16,7 +16,7 @@ class DataSource(StrEnum):
 
     SIMULATED = "simulated"
     HARDWARE = "hardware"
-    # Readings from the simulated XIAO ESP32-S3 room board in the Velxio browser
+    # Readings from the simulated XIAO ESP32-S3 Sense room board in the Velxio browser
     # simulator (docs/velxio-board.md). Simulated, so never shown as "hardware".
     SIMULATED_BOARD = "simulated_board"
 
@@ -240,7 +240,7 @@ class RoomAvailability(BaseModel):
     end: datetime
 
 
-# --- Room board (simulated XIAO ESP32-S3 in Velxio) ----------------------------
+# --- Room board (simulated XIAO ESP32-S3 Sense in Velxio) ----------------------------
 # Kept small and flat so ArduinoJson on the ESP32 parses it easily.
 
 

@@ -95,7 +95,7 @@ def cancel_booking(booking_id: int, service: BookingServiceDep) -> BookingOut:
         raise _http_error(exc) from exc
 
 
-# --- Room board events (simulated XIAO ESP32-S3, docs/velxio-board.md) ---------
+# --- Room board events (simulated XIAO ESP32-S3 Sense, docs/velxio-board.md) ---------
 # The board decides; these endpoints record the decision. Token required.
 
 

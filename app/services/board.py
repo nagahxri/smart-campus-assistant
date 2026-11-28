@@ -1,4 +1,4 @@
-"""What the room board (simulated XIAO ESP32-S3 in Velxio) shows and polls.
+"""What the room board (simulated XIAO ESP32-S3 Sense in Velxio) shows and polls.
 
 The board runs the room's state machine itself (docs/velxio-board.md). This
 service only gives it the booking facts it needs, in a small flat shape, and
