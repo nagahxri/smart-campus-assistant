@@ -131,16 +131,36 @@ function addDays(dateStr, days) {
 }
 
 // Default slot: the next quarter hour in campus time, for one hour.
+// It may run past midnight (23:30 -> 00:30 the next day).
 function defaultSlot() {
   const now = zonedParts(new Date(), window.APP_TIMEZONE);
-  let date = `${now.year}-${pad(now.month)}-${pad(now.day)}`;
-  let minutes = Math.ceil((now.hour * 60 + now.minute + 1) / 15) * 15;
-  if (minutes + 60 > 24 * 60 - 1) { // too late today -> tomorrow morning
-    date = addDays(date, 1);
-    minutes = 8 * 60;
-  }
-  const toTime = (mins) => `${pad(Math.floor(mins / 60))}:${pad(mins % 60)}`;
-  return { date, start: toTime(minutes), end: toTime(minutes + 60), today: `${now.year}-${pad(now.month)}-${pad(now.day)}` };
+  const today = `${now.year}-${pad(now.month)}-${pad(now.day)}`;
+  const startMinutes = Math.ceil((now.hour * 60 + now.minute + 1) / 15) * 15;
+  const endMinutes = startMinutes + 60;
+  const day = 24 * 60;
+  const toTime = (mins) => `${pad(Math.floor((mins % day) / 60))}:${pad(mins % 60)}`;
+  return {
+    today,
+    startDate: addDays(today, Math.floor(startMinutes / day)),
+    start: toTime(startMinutes),
+    endDate: addDays(today, Math.floor(endMinutes / day)),
+    end: toTime(endMinutes),
+  };
+}
+
+// "28.11." in campus time.
+function formatDay(iso) {
+  return new Date(iso).toLocaleDateString("de-AT", {
+    day: "2-digit", month: "2-digit", timeZone: window.APP_TIMEZONE,
+  });
+}
+
+// "28.11. 14:00–15:00", or "28.11. 23:00 – 29.11. 01:00" across midnight.
+function formatRange(startIso, endIso) {
+  const startDay = formatDay(startIso);
+  const endDay = formatDay(endIso);
+  if (startDay === endDay) return `${startDay} ${formatTime(startIso)}–${formatTime(endIso)}`;
+  return `${startDay} ${formatTime(startIso)} – ${endDay} ${formatTime(endIso)}`;
 }
 
 function loadSavedName() {
@@ -170,16 +190,20 @@ async function errorText(res) {
   return `HTTP ${res.status}`;
 }
 
-// Show the room's active bookings on the chosen day, so the user can pick a free slot.
+// Show the room's active bookings on the chosen day(s), so the user can pick a free slot.
 async function loadDayBookings() {
   const list = document.getElementById("booking-day-list");
-  const dateStr = document.getElementById("booking-date").value;
-  if (!bookingRoom || !dateStr) {
+  const heading = document.getElementById("booking-day-heading");
+  const firstDay = document.getElementById("booking-start-date").value;
+  let lastDay = document.getElementById("booking-end-date").value || firstDay;
+  if (!bookingRoom || !firstDay) {
     list.replaceChildren();
     return;
   }
-  const dayStart = zonedToDate(dateStr, "00:00", window.APP_TIMEZONE);
-  const dayEnd = zonedToDate(addDays(dateStr, 1), "00:00", window.APP_TIMEZONE);
+  if (lastDay < firstDay) lastDay = firstDay;
+  heading.textContent = lastDay === firstDay ? "Already booked that day" : "Already booked those days";
+  const dayStart = zonedToDate(firstDay, "00:00", window.APP_TIMEZONE);
+  const dayEnd = zonedToDate(addDays(lastDay, 1), "00:00", window.APP_TIMEZONE);
   try {
     const params = new URLSearchParams({ room_id: bookingRoom.id, status: "active" });
     const res = await fetch(`/api/v1/bookings?${params}`);
@@ -188,12 +212,13 @@ async function loadDayBookings() {
       (b) => new Date(b.start) < dayEnd && new Date(b.end) > dayStart,
     );
     if (!bookings.length) {
-      list.replaceChildren(el("li", { class: "muted" }, "Nothing yet – the whole day is free."));
+      const free = lastDay === firstDay ? "the whole day is free" : "those days are free";
+      list.replaceChildren(el("li", { class: "muted" }, `Nothing yet – ${free}.`));
       return;
     }
     list.replaceChildren(...bookings.map((b) => {
       const who = b.booked_by ? ` (${b.booked_by})` : "";
-      return el("li", {}, `${formatTime(b.start)}–${formatTime(b.end)} · ${b.title}${who}`);
+      return el("li", {}, `${formatRange(b.start, b.end)} · ${b.title}${who}`);
     }));
   } catch (err) {
     list.replaceChildren(el("li", { class: "muted" }, `Could not load bookings: ${err.message}`));
@@ -206,9 +231,12 @@ function openBooking(room) {
   document.getElementById("booking-heading").textContent = `Book ${room.name}`;
   document.getElementById("booking-room-info").textContent =
     `${room.id} · ${room.building}, floor ${room.floor} · ${room.capacity} seats`;
-  const dateInput = document.getElementById("booking-date");
-  dateInput.value = slot.date;
-  dateInput.min = slot.today;
+  const startDate = document.getElementById("booking-start-date");
+  const endDate = document.getElementById("booking-end-date");
+  startDate.value = slot.startDate;
+  startDate.min = slot.today;
+  endDate.value = slot.endDate;
+  endDate.min = slot.startDate;
   document.getElementById("booking-start").value = slot.start;
   document.getElementById("booking-end").value = slot.end;
   document.getElementById("booking-name").value = loadSavedName();
@@ -227,22 +255,26 @@ async function submitBooking(event) {
   event.preventDefault();
   if (!bookingRoom) return;
   const tz = window.APP_TIMEZONE;
-  const dateStr = document.getElementById("booking-date").value;
+  const startDateStr = document.getElementById("booking-start-date").value;
+  const endDateStr = document.getElementById("booking-end-date").value;
   const startStr = document.getElementById("booking-start").value;
   const endStr = document.getElementById("booking-end").value;
   const name = document.getElementById("booking-name").value.trim();
   const title = document.getElementById("booking-title").value.trim();
 
-  if (!dateStr || !startStr || !endStr || !name) {
-    showBookingMessage("Please fill in date, times and your name.", "error");
+  if (!startDateStr || !endDateStr || !startStr || !endStr || !name) {
+    showBookingMessage("Please fill in both dates, both times and your name.", "error");
     return;
   }
-  if (endStr <= startStr) {
-    showBookingMessage("The end time must be after the start time.", "error");
+  const start = zonedToDate(startDateStr, startStr, tz);
+  const end = zonedToDate(endDateStr, endStr, tz);
+  if (end <= start) {
+    showBookingMessage(
+      "The end must be after the start. Ending after midnight? Set the end date to the next day.",
+      "error",
+    );
     return;
   }
-  const start = zonedToDate(dateStr, startStr, tz);
-  const end = zonedToDate(dateStr, endStr, tz);
   if (end <= new Date()) {
     showBookingMessage("That time is already over – pick a slot in the future.", "error");
     return;
@@ -269,7 +301,7 @@ async function submitBooking(event) {
     const booking = await res.json();
     saveName(name);
     showBookingMessage(
-      `Booked! ${bookingRoom.name}, ${dateStr} ${formatTime(booking.start)}–${formatTime(booking.end)} ` +
+      `Booked! ${bookingRoom.name}, ${formatRange(booking.start, booking.end)} ` +
         `(booking #${booking.id}).`,
       "ok",
     );
@@ -283,7 +315,26 @@ async function submitBooking(event) {
 }
 
 document.getElementById("booking-form").addEventListener("submit", submitBooking);
-document.getElementById("booking-date").addEventListener("change", loadDayBookings);
+// Changing the start date moves the end date along by the same number of days,
+// so a 23:00 -> 01:00 (next day) slot stays a 2-hour slot.
+let previousStartDate = "";
+document.getElementById("booking-start-date").addEventListener("focus", (event) => {
+  previousStartDate = event.target.value;
+});
+document.getElementById("booking-start-date").addEventListener("change", (event) => {
+  const startDate = event.target.value;
+  const endDate = document.getElementById("booking-end-date");
+  if (startDate && previousStartDate && endDate.value) {
+    const shift = Math.round((Date.parse(startDate) - Date.parse(previousStartDate)) / 86400000);
+    endDate.value = addDays(endDate.value, shift);
+  } else if (startDate && (!endDate.value || endDate.value < startDate)) {
+    endDate.value = startDate;
+  }
+  endDate.min = startDate;
+  previousStartDate = startDate;
+  loadDayBookings();
+});
+document.getElementById("booking-end-date").addEventListener("change", loadDayBookings);
 document.getElementById("booking-close").addEventListener("click", closeBooking);
 document.getElementById("booking-cancel").addEventListener("click", closeBooking);
 document.getElementById("booking-dialog").addEventListener("click", (event) => {

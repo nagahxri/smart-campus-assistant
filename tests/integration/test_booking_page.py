@@ -18,7 +18,13 @@ def test_main_page_has_booking_dialog(client):
     response = client.get("/")
 
     assert response.status_code == 200
-    for element_id in ("booking-dialog", "booking-date", "booking-start", "booking-end"):
+    for element_id in (
+        "booking-dialog",
+        "booking-start-date",
+        "booking-start",
+        "booking-end-date",
+        "booking-end",
+    ):
         assert f'id="{element_id}"' in response.text
 
 
@@ -65,3 +71,22 @@ def test_static_assets_are_cache_busted(client):
 
     assert "/static/js/app.js?v=" in html
     assert "/static/css/style.css?v=" in html
+
+
+def test_booking_across_midnight_is_saved(client):
+    # e.g. 23:00 today -> 01:00 tomorrow (Vienna), as sent by the dialog's two date fields.
+    tomorrow = (datetime.now(UTC) + timedelta(days=1)).date()
+    start = datetime(tomorrow.year, tomorrow.month, tomorrow.day, 22, 0, tzinfo=UTC)
+    end = start + timedelta(hours=2)
+    body = {
+        "room_id": "SR-104",
+        "booked_by": "lena",
+        "start": as_js_iso(start),
+        "end": as_js_iso(end),
+    }
+
+    created = client.post("/api/v1/bookings", json=body)
+
+    assert created.status_code == 201
+    assert created.json()["start"].startswith(start.date().isoformat())
+    assert created.json()["end"].startswith((start + timedelta(days=1)).date().isoformat())

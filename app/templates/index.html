@@ -29,16 +29,19 @@
     <p id="booking-room-info" class="muted"></p>
 
     <div class="form-grid">
-      <label>Date
-        <input id="booking-date" type="date" required>
+      <label>Start date
+        <input id="booking-start-date" type="date" required>
       </label>
       <label>From
         <input id="booking-start" type="time" required>
       </label>
+      <label>End date
+        <input id="booking-end-date" type="date" required>
+      </label>
       <label>To
         <input id="booking-end" type="time" required>
       </label>
-      <label>Your name
+      <label class="span-2">Your name
         <input id="booking-name" type="text" maxlength="100" required autocomplete="name">
       </label>
       <label class="span-2">Purpose (optional)
@@ -46,7 +49,7 @@
       </label>
     </div>
 
-    <h3 class="day-heading">Already booked that day</h3>
+    <h3 id="booking-day-heading" class="day-heading">Already booked that day</h3>
     <ul id="booking-day-list" class="day-list"></ul>
 
     <p id="booking-message" class="form-message" role="status" hidden></p>
