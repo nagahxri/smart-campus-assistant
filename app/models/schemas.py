@@ -44,12 +44,21 @@ class SensorReadingIn(BaseModel):
     timestamp: datetime | None = None  # server time is used if omitted
 
 
+class InventoryItem(BaseModel):
+    """Equipment stored with a room. Separate from live status and bookings."""
+
+    name: str = Field(max_length=80)
+    quantity: str = Field(max_length=16)
+
+
 class Room(BaseModel):
     id: str
     name: str
     building: str
     floor: int
     capacity: int
+    room_type: str | None = None
+    inventory: list[InventoryItem] = Field(default_factory=list)
 
 
 class Booking(BaseModel):
@@ -66,6 +75,22 @@ class Occupancy(StrEnum):
     UNKNOWN = "unknown"  # no usable sensor data - never guess "free"
 
 
+class BookingStatus(StrEnum):
+    """Whether the calendar has a reservation. Independent of who is in the room."""
+
+    BOOKED = "booked"
+    NOT_BOOKED = "not_booked"
+
+
+class RoomUse(StrEnum):
+    """What the room looks like right now. A booking does not by itself mean in use."""
+
+    IN_USE = "in_use"
+    RESERVED_NOT_IN_USE = "reserved_not_in_use"
+    FREE = "free"
+    UNAVAILABLE = "unavailable"
+
+
 class RoomStatus(BaseModel):
     room: Room
     occupancy: Occupancy
@@ -73,6 +98,11 @@ class RoomStatus(BaseModel):
     presence: SensorReading | None = None
     data_source: DataSource | None = None
     reason: str
+    occupancy_count: int | None = None  # sample people count, not a sensor reading
+    booking_status: BookingStatus | None = None
+    room_status: RoomUse | None = None
+    occupancy_source: str | None = None  # sample label, e.g. Camera; never a booking source
+    measured_at: datetime | None = None
 
 
 class AskRequest(BaseModel):

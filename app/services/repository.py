@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app.models.schemas import Booking, Room
+from app.services.room_catalog import RETIRED_DEMO_ROOM_IDS, SAMPLE_ROOMS
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS rooms (
@@ -31,10 +32,15 @@ CREATE TABLE IF NOT EXISTS bookings (
 """
 
 DEMO_ROOMS = [
-    Room(id="HS-101", name="Lecture Hall 101", building="Main", floor=1, capacity=120),
-    Room(id="SR-102", name="Seminar Room 102", building="Main", floor=1, capacity=30),
-    Room(id="LAB-103", name="Electronics Lab 103", building="Main", floor=1, capacity=24),
-    Room(id="SR-104", name="Study Room 104", building="Main", floor=1, capacity=8),
+    Room(
+        id=sample.id,
+        name=sample.name,
+        building="Main",
+        floor=1,
+        capacity=sample.capacity,
+        room_type=sample.room_type,
+    )
+    for sample in SAMPLE_ROOMS
 ]
 
 
@@ -61,6 +67,14 @@ class RoomRepository:
         """Insert demo rooms if missing; optionally re-create demo bookings
         around the current time so the demo scenario always works."""
         with self._connect() as conn:
+            conn.execute(
+                "DELETE FROM bookings WHERE room_id IN (?, ?, ?, ?)",
+                RETIRED_DEMO_ROOM_IDS,
+            )
+            conn.execute(
+                "DELETE FROM rooms WHERE id IN (?, ?, ?, ?)",
+                RETIRED_DEMO_ROOM_IDS,
+            )
             conn.executemany(
                 "INSERT OR IGNORE INTO rooms (id, name, building, floor, capacity) "
                 "VALUES (?, ?, ?, ?, ?)",
@@ -71,23 +85,21 @@ class RoomRepository:
                 conn.execute("DELETE FROM bookings WHERE is_demo = 1")
                 demo = [
                     (
-                        "HS-101",
-                        "Linear Algebra Tutorial",
-                        now - timedelta(minutes=30),
-                        now + timedelta(minutes=60),
-                    ),
-                    (
-                        "LAB-103",
-                        "Embedded Systems Lab",
-                        now - timedelta(minutes=15),
-                        now + timedelta(minutes=105),
-                    ),
-                    ("SR-102", "Study Group", now + timedelta(hours=3), now + timedelta(hours=4)),
+                        sample.id,
+                        sample.booking_title,
+                        now - timedelta(minutes=20),
+                        now + timedelta(hours=1),
+                    )
+                    for sample in SAMPLE_ROOMS
+                    if sample.booked and sample.booking_title
                 ]
                 conn.executemany(
                     "INSERT INTO bookings (room_id, title, start_utc, end_utc, is_demo) "
                     "VALUES (?, ?, ?, ?, 1)",
-                    [(r, t, s.isoformat(), e.isoformat()) for r, t, s, e in demo],
+                    [
+                        (room_id, title, start.isoformat(), end.isoformat())
+                        for room_id, title, start, end in demo
+                    ],
                 )
 
     def list_rooms(self) -> list[Room]:
