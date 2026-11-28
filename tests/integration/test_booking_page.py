@@ -50,3 +50,18 @@ def test_ui_booking_into_taken_slot_gets_readable_409(client):
 
     assert clash.status_code == 409
     assert isinstance(clash.json()["detail"], str)  # app.js shows it as-is
+
+
+def test_booking_times_accept_any_minute_and_errors_are_shown_by_app_js(client):
+    # step="900" made e.g. 16:10 invalid, and the browser silently refused to submit.
+    html = client.get("/").text
+
+    assert 'step="900"' not in html
+    assert 'id="booking-form" method="dialog" novalidate' in html
+
+
+def test_static_assets_are_cache_busted(client):
+    html = client.get("/").text
+
+    assert "/static/js/app.js?v=" in html
+    assert "/static/css/style.css?v=" in html

@@ -21,7 +21,7 @@
 </section>
 
 <dialog id="booking-dialog" class="booking-dialog" aria-labelledby="booking-heading">
-  <form id="booking-form" method="dialog">
+  <form id="booking-form" method="dialog" novalidate>
     <div class="row">
       <h2 id="booking-heading">Book a room</h2>
       <button id="booking-close" class="secondary" type="button" aria-label="Close">✕</button>
@@ -33,10 +33,10 @@
         <input id="booking-date" type="date" required>
       </label>
       <label>From
-        <input id="booking-start" type="time" step="900" required>
+        <input id="booking-start" type="time" required>
       </label>
       <label>To
-        <input id="booking-end" type="time" step="900" required>
+        <input id="booking-end" type="time" required>
       </label>
       <label>Your name
         <input id="booking-name" type="text" maxlength="100" required autocomplete="name">
@@ -60,5 +60,5 @@
 {% endblock %}
 {% block scripts %}
 <script>window.APP_TIMEZONE = {{ timezone | tojson }};</script>
-<script src="{{ url_for('static', path='js/app.js') }}"></script>
+<script src="{{ url_for('static', path='js/app.js') }}?v={{ asset_version | default('') }}"></script>
 {% endblock %}
