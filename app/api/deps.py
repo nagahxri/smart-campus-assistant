@@ -10,6 +10,7 @@ from app.core.config import Settings
 from app.hardware.base import SensorAdapter
 from app.services.board import BoardService
 from app.services.bookings import BookingService
+from app.services.changes import ChangeNotifier
 from app.services.rooms import RoomService
 
 
@@ -31,6 +32,10 @@ def get_sensor_adapter(request: Request) -> SensorAdapter:
 
 def get_assistant(request: Request) -> Assistant:
     return request.app.state.assistant
+
+
+def get_change_notifier(request: Request) -> ChangeNotifier:
+    return request.app.state.change_notifier
 
 
 def get_board_service(request: Request) -> BoardService:

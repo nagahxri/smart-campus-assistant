@@ -168,3 +168,44 @@ def test_default_ingest_label_is_hardware(ingest_client):
     response = ingest_client.post("/api/v1/sensors/readings", json=reading, headers=TOKEN)
 
     assert response.json()["source"] == "hardware"
+
+
+# --- live updates (long-poll) ---------------------------------------------------
+
+
+def test_board_view_has_version_and_status_text(board_client):
+    body = board_client.get("/api/v1/rooms/STUR01/board").json()
+
+    assert len(body["version"]) == 12
+    assert body["status_text"] == "No sensor data"  # ingest mode, board hasn't posted yet
+
+
+def test_long_poll_with_outdated_version_answers_at_once(board_client):
+    response = board_client.get("/api/v1/rooms/STUR01/board?wait=20&version=outdated")
+
+    assert response.status_code == 200
+    assert response.json()["version"] != "outdated"
+
+
+def test_long_poll_without_changes_returns_same_version_after_wait(board_client):
+    version = board_client.get("/api/v1/rooms/STUR01/board").json()["version"]
+
+    response = board_client.get(f"/api/v1/rooms/STUR01/board?wait=1&version={version}")
+
+    assert response.json()["version"] == version
+
+
+def test_presence_reading_changes_board_version(board_client):
+    before = board_client.get("/api/v1/rooms/STUR01/board").json()
+    reading = {"room_id": "STUR01", "sensor_type": "presence", "value": 1.0}
+
+    board_client.post("/api/v1/sensors/readings", json=reading, headers=TOKEN)
+
+    after = board_client.get(f"/api/v1/rooms/STUR01/board?wait=5&version={before['version']}")
+    assert after.json()["version"] != before["version"]
+    assert after.json()["status_text"] == "Occupied, not booked"
+    assert after.json()["data_source"] == "simulated_board"
+
+
+def test_long_poll_wait_is_capped(board_client):
+    assert board_client.get("/api/v1/rooms/STUR01/board?wait=60").status_code == 422

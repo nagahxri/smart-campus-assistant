@@ -271,3 +271,14 @@ class BoardView(BaseModel):
     seconds_until_ghost_release: int | None = None
     ghost_grace_seconds: int
     server_time: datetime  # UTC
+    # The backend's room status, so the board's monitor shows it live. Optional:
+    # absent fields mean the board view was built without the room service.
+    occupancy: Occupancy | None = None
+    live_occupancy: LiveOccupancy | None = None
+    booking_status: BookingStatus | None = None
+    possible_no_show: bool = False
+    data_source: DataSource | None = None
+    status_text: str = ""  # short, ready for the display, e.g. "Booked, nobody here yet"
+    # Changes whenever anything above changes (not the clock-driven counters).
+    # Send it back as ?version=... to long-poll for the next change.
+    version: str = ""

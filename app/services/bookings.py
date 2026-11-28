@@ -28,7 +28,7 @@ right (not active, not started, already over, or already checked in).
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -233,8 +233,10 @@ class BookingService:
     """Booking logic on top of the same SQLite file as RoomRepository.
     RoomRepository.init_schema() must have run first (create_app does that)."""
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(self, db_path: Path, on_change: Callable[[], None] | None = None) -> None:
         self.db_path = db_path
+        # Called after every successful write, so long-polling room boards wake up.
+        self._on_change = on_change or (lambda: None)
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -277,6 +279,7 @@ class BookingService:
             except Exception:
                 conn.execute("ROLLBACK")  # undo everything if any step failed
                 raise
+        self._on_change()
         return self.get_booking(booking_id)
 
     def get_booking(self, booking_id: int) -> BookingOut:
@@ -304,6 +307,7 @@ class BookingService:
         booking = self.get_booking(booking_id)  # raises BookingNotFoundError
         if changed == 0:  # it exists, but was not active
             raise BookingNotActiveError(booking)
+        self._on_change()
         return booking
 
     def check_in(self, booking_id: int, now: datetime | None = None) -> BookingOut:
@@ -314,6 +318,7 @@ class BookingService:
         booking = self.get_booking(booking_id)  # raises BookingNotFoundError
         if changed == 0:
             raise BookingNotActiveError(booking, _why_not_running(booking, now))
+        self._on_change()
         return booking
 
     def mark_ghosted(self, booking_id: int, now: datetime | None = None) -> BookingOut:
@@ -327,6 +332,7 @@ class BookingService:
             if booking.checked_in_at is not None and booking.status is BookingLifecycle.ACTIVE:
                 raise BookingNotActiveError(booking, "is already checked in")
             raise BookingNotActiveError(booking, _why_not_running(booking, now))
+        self._on_change()
         return booking
 
     def room_name(self, room_id: str) -> str:

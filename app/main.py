@@ -20,6 +20,7 @@ from app.core.logging import configure_logging
 from app.hardware.factory import build_sensor_adapter
 from app.services.board import BoardService
 from app.services.bookings import BookingService
+from app.services.changes import ChangeNotifier
 from app.services.repository import RoomRepository
 from app.services.rooms import RoomService
 
@@ -46,9 +47,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.presence_threshold,
         timedelta(minutes=settings.no_show_grace_minutes),
     )
-    app.state.booking_service = BookingService(settings.resolved_database_path)
+    app.state.change_notifier = ChangeNotifier()
+    app.state.booking_service = BookingService(
+        settings.resolved_database_path, on_change=app.state.change_notifier.notify
+    )
     app.state.board_service = BoardService(
-        app.state.booking_service, settings.ghost_grace_seconds, settings.timezone
+        app.state.booking_service,
+        settings.ghost_grace_seconds,
+        settings.timezone,
+        rooms=app.state.room_service,
+        notifier=app.state.change_notifier,
     )
     app.state.assistant = build_assistant(settings)
     app.state.templates = Jinja2Templates(directory=APP_DIR / "templates")
