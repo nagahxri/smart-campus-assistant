@@ -1,6 +1,9 @@
 """FastAPI dependencies. Services live on `app.state`, created in app.main."""
 
-from fastapi import Request
+import secrets
+from typing import Annotated
+
+from fastapi import Header, HTTPException, Request
 
 from app.ai.base import Assistant
 from app.core.config import Settings
@@ -27,3 +30,14 @@ def get_sensor_adapter(request: Request) -> SensorAdapter:
 
 def get_assistant(request: Request) -> Assistant:
     return request.app.state.assistant
+
+
+def require_ingest_token(
+    request: Request, x_ingest_token: Annotated[str | None, Header()] = None
+) -> None:
+    """Board / bridge calls must send X-Ingest-Token. Empty INGEST_TOKEN = disabled."""
+    expected = request.app.state.settings.ingest_token
+    if not expected:
+        raise HTTPException(status_code=503, detail="Ingest disabled: INGEST_TOKEN is not set")
+    if not x_ingest_token or not secrets.compare_digest(x_ingest_token, expected):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Ingest-Token")

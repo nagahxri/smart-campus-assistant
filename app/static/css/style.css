@@ -69,6 +69,7 @@ button.secondary { background: #e4e7ec; color: var(--text); }
 .room.status-unknown { border-left-color: var(--unknown); }
 .meta { color: var(--muted); }
 .reason { margin-top: 8px; }
+.belongings { margin-top: 8px; font-weight: 600; color: #b42318; }
 .equipment { margin-top: 10px; font-size: 0.88rem; }
 .equipment summary { cursor: pointer; color: var(--accent); }
 .equipment ul { margin: 8px 0 0; padding-left: 18px; }

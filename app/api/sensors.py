@@ -1,11 +1,9 @@
-import secrets
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.api.deps import get_sensor_adapter, get_settings_dep
-from app.core.config import Settings
+from app.api.deps import get_sensor_adapter, require_ingest_token
 from app.hardware.base import HardwareUnavailableError, SensorAdapter
 from app.hardware.factory import find_adapter
 from app.hardware.ingest import IngestSensorAdapter
@@ -25,18 +23,9 @@ def read_presence(room_id: str, sensors: SensorsDep) -> SensorReading:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-@router.post("/sensors/readings", status_code=201)
-def ingest_reading(
-    payload: SensorReadingIn,
-    sensors: SensorsDep,
-    settings: Annotated[Settings, Depends(get_settings_dep)],
-    x_ingest_token: Annotated[str | None, Header()] = None,
-) -> SensorReading:
+@router.post("/sensors/readings", status_code=201, dependencies=[Depends(require_ingest_token)])
+def ingest_reading(payload: SensorReadingIn, sensors: SensorsDep) -> SensorReading:
     """Entry point for the hardware bridge (see docs/hardware-integration.md)."""
-    if not settings.ingest_token:
-        raise HTTPException(status_code=503, detail="Ingest disabled: INGEST_TOKEN is not set")
-    if not x_ingest_token or not secrets.compare_digest(x_ingest_token, settings.ingest_token):
-        raise HTTPException(status_code=401, detail="Invalid or missing X-Ingest-Token")
     ingest = find_adapter(sensors, IngestSensorAdapter)
     if ingest is None:
         raise HTTPException(status_code=409, detail="SENSOR_MODE is not 'ingest'")

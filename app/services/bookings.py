@@ -19,9 +19,11 @@ Room states for a time window (full rules in docs/booking.md):
 Two time ranges overlap when   existing.start < new.end  AND  existing.end > new.start
 (bookings are [start, end): one ending at 10:00 doesn't clash with one starting at 10:00).
 
-GHOST RULE (planned, NOT implemented): an active booking becomes 'ghosted' if
-nobody is detected in the room within 20 minutes of its start. See
-docs/booking.md for the design. Nothing in the code sets 'ghosted' yet.
+GHOST RULE: the room BOARD decides (no motion for 20 minutes after the start) and
+calls POST /bookings/{id}/ghost. The backend only checks that the booking is
+active and running, then records it. LEFT BELONGINGS: the board reports an object
+still lying in the room 1 minute after the end (POST /bookings/{id}/belongings).
+See docs/booking.md and firmware/velxio_roma/.
 """
 
 from __future__ import annotations
@@ -71,8 +73,8 @@ class RoomTakenError(BookingError):  # -> 409
 
 
 class BookingNotActiveError(BookingError):  # -> 409
-    def __init__(self, booking: BookingOut) -> None:
-        super().__init__(f"Booking {booking.id} is already {booking.status}")
+    def __init__(self, booking: BookingOut, why: str | None = None) -> None:
+        super().__init__(f"Booking {booking.id} {why or f'is already {booking.status}'}")
 
 
 class InvalidBookingError(BookingError):  # -> 422
@@ -86,7 +88,8 @@ SQL_ROOM_EXISTS = "SELECT 1 FROM rooms WHERE id = :room_id"
 
 # "Is anything ACTIVE already booked in this room during my slot?"
 SQL_FIND_CONFLICT = """
-SELECT id, room_id, title, booked_by, start_utc, end_utc, status, created_utc
+SELECT id, room_id, title, booked_by, start_utc, end_utc, status, created_utc,
+       belongings_detected_utc, belongings_cleared_utc
 FROM bookings
 WHERE room_id = :room_id
   AND status = 'active'
@@ -104,7 +107,8 @@ VALUES (:room_id, :title, :booked_by, :start, :end, 'active', :created)
 
 # "Show me booking N."
 SQL_GET_BOOKING = """
-SELECT id, room_id, title, booked_by, start_utc, end_utc, status, created_utc
+SELECT id, room_id, title, booked_by, start_utc, end_utc, status, created_utc,
+       belongings_detected_utc, belongings_cleared_utc
 FROM bookings
 WHERE id = :id
 """
@@ -112,7 +116,8 @@ WHERE id = :id
 # "Show bookings [for room X] [by user Y] [with status Z]."
 # A filter the user leaves out arrives as NULL, and `:x IS NULL OR ...` skips it.
 SQL_LIST_BOOKINGS = """
-SELECT id, room_id, title, booked_by, start_utc, end_utc, status, created_utc
+SELECT id, room_id, title, booked_by, start_utc, end_utc, status, created_utc,
+       belongings_detected_utc, belongings_cleared_utc
 FROM bookings
 WHERE (:room_id IS NULL OR room_id = :room_id)
   AND (:booked_by IS NULL OR booked_by = :booked_by)
@@ -154,6 +159,46 @@ ORDER BY room_id
 """
 
 
+# Room board: "nobody came, release booking N". Only while it is active and running.
+SQL_MARK_GHOSTED = """
+UPDATE bookings SET status = 'ghosted'
+WHERE id = :id AND status = 'active' AND start_utc <= :now AND end_utc > :now
+"""
+
+# Room board: "something is still lying in the room after booking N".
+# Keeps the first detection time while the report is still open.
+SQL_BELONGINGS_LEFT = """
+UPDATE bookings SET belongings_detected_utc = :now, belongings_cleared_utc = NULL
+WHERE id = :id AND (belongings_detected_utc IS NULL OR belongings_cleared_utc IS NOT NULL)
+"""
+
+# Room board: "the object left after booking N is gone".
+SQL_BELONGINGS_CLEARED = """
+UPDATE bookings SET belongings_cleared_utc = :now
+WHERE id = :id AND belongings_detected_utc IS NOT NULL AND belongings_cleared_utc IS NULL
+"""
+
+# "Which active booking is running in room X right now?"
+SQL_CURRENT_BOOKING = """
+SELECT id, room_id, title, booked_by, start_utc, end_utc, status, created_utc,
+       belongings_detected_utc, belongings_cleared_utc
+FROM bookings
+WHERE room_id = :room_id AND status = 'active' AND start_utc <= :now AND end_utc > :now
+ORDER BY start_utc
+LIMIT 1
+"""
+
+# "Which active booking in room X ended last?" (whose belongings the board checks)
+SQL_PREVIOUS_BOOKING = """
+SELECT id, room_id, title, booked_by, start_utc, end_utc, status, created_utc,
+       belongings_detected_utc, belongings_cleared_utc
+FROM bookings
+WHERE room_id = :room_id AND status = 'active' AND end_utc <= :now
+ORDER BY end_utc DESC, id DESC
+LIMIT 1
+"""
+
+
 def _to_db(moment: datetime) -> str:
     """Store every time as a UTC ISO-8601 string. Same format everywhere, so
     comparing two strings in SQL compares the two moments in time."""
@@ -169,8 +214,14 @@ def _row_to_booking(row: sqlite3.Row) -> BookingOut:
         start=datetime.fromisoformat(row["start_utc"]),
         end=datetime.fromisoformat(row["end_utc"]),
         status=BookingLifecycle(row["status"]),
-        created=datetime.fromisoformat(row["created_utc"]) if row["created_utc"] else None,
+        created=_optional_time(row["created_utc"]),
+        belongings_detected_at=_optional_time(row["belongings_detected_utc"]),
+        belongings_cleared_at=_optional_time(row["belongings_cleared_utc"]),
     )
+
+
+def _optional_time(value: str | None) -> datetime | None:
+    return datetime.fromisoformat(value) if value else None
 
 
 class BookingService:
@@ -250,6 +301,50 @@ class BookingService:
             raise BookingNotActiveError(booking)
         return booking
 
+    def mark_ghosted(self, booking_id: int, now: datetime | None = None) -> BookingOut:
+        """Release a running booking nobody came to. The room board decides when."""
+        now = now or datetime.now(UTC)
+        with self._connect() as conn:
+            changed = conn.execute(
+                SQL_MARK_GHOSTED, {"id": booking_id, "now": _to_db(now)}
+            ).rowcount
+        booking = self.get_booking(booking_id)  # raises BookingNotFoundError
+        if changed == 0:
+            raise BookingNotActiveError(booking, _why_not_running(booking, now))
+        return booking
+
+    def report_belongings(
+        self, booking_id: int, left: bool, now: datetime | None = None
+    ) -> BookingOut:
+        """Record the board's 'object left' / 'object gone' report for an ended booking.
+
+        Repeating the same report changes nothing, so the board can safely retry."""
+        now = now or datetime.now(UTC)
+        booking = self.get_booking(booking_id)  # raises BookingNotFoundError
+        if booking.status is BookingLifecycle.CANCELLED:
+            raise BookingNotActiveError(booking)
+        if booking.end > now:
+            raise BookingNotActiveError(booking, "has not ended yet")
+        sql = SQL_BELONGINGS_LEFT if left else SQL_BELONGINGS_CLEARED
+        with self._connect() as conn:
+            conn.execute(sql, {"id": booking_id, "now": _to_db(now)})
+        return self.get_booking(booking_id)
+
+    def current_booking(self, room_id: str, now: datetime) -> BookingOut | None:
+        return self._one(SQL_CURRENT_BOOKING, {"room_id": room_id, "now": _to_db(now)})
+
+    def previous_booking(self, room_id: str, now: datetime) -> BookingOut | None:
+        return self._one(SQL_PREVIOUS_BOOKING, {"room_id": room_id, "now": _to_db(now)})
+
+    def room_exists(self, room_id: str) -> bool:
+        with self._connect() as conn:
+            return conn.execute(SQL_ROOM_EXISTS, {"room_id": room_id}).fetchone() is not None
+
+    def _one(self, sql: str, params: dict[str, str]) -> BookingOut | None:
+        with self._connect() as conn:
+            row = conn.execute(sql, params).fetchone()
+        return _row_to_booking(row) if row else None
+
     def availability(
         self,
         start: datetime | None = None,
@@ -282,3 +377,11 @@ class BookingService:
             )
             for row in rows
         ]
+
+
+def _why_not_running(booking: BookingOut, now: datetime) -> str:
+    if booking.status is not BookingLifecycle.ACTIVE:
+        return f"is already {booking.status}"
+    if booking.start > now:
+        return "has not started yet"
+    return "has already ended"

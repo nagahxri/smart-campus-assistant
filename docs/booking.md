@@ -75,11 +75,30 @@ should book rooms, it should call these service methods. It should never generat
 If an active booking has started and the presence reading stays below `PRESENCE_THRESHOLD` for
 longer than `NO_SHOW_GRACE_MINUTES` (default 20), the room card says the room is booked but appears
 unused (`possible_no_show: true`). The booking stays `active` and still blocks the slot.
-Nothing in the code sets `status = 'ghosted'`. Releasing a no-show is not implemented.
+The backend never releases a booking by itself; only the room board does (next section).
 
 No usable sensor reading (missing or stale) is occupancy `uncertain`. That never flags a no-show
 and never marks the room free. The presence reading is binary. There is no sound sensor, so
 quiet is not treated as empty. Demo bookings start 5 minutes ago, inside the grace period.
+
+## Room board: ghost release and left belongings
+
+The room board (`firmware/velxio_roma`, a simulated ESP32 DevKit V1 in Velxio) makes these decisions
+with its own sensors. The backend checks the request makes sense and records it.
+
+| Board rule | Sensor | Call | Backend check |
+|---|---|---|---|
+| Booking running, **no motion for 20 min** since the start (time the board actually watched) | PIR | `POST /api/v1/bookings/{id}/ghost` | booking `active`, started, not ended, else `409` |
+| **1 min after the end**, nobody moving, object closer than `ITEM_DISTANCE_CM` | HC-SR04 | `POST /api/v1/bookings/{id}/belongings` `{"left": true}` | booking ended and not cancelled, else `409` |
+| That object is gone again | HC-SR04 | same, `{"left": false}` | same |
+
+- `ghost` sets `status = 'ghosted'`: the booking no longer blocks the room and the slot shows as `ghosted`.
+- Belongings are stored on the booking (`belongings_detected_utc`, `belongings_cleared_utc`). While a
+  report is open, the room card says **Left belongings** (`RoomStatus.belongings_left`) so security can check.
+- Belongings are watched only for the latest **active** booking that ended, and only while no next
+  booking is running. A ghosted booking had nobody in it, so it is skipped.
+- No HC-SR04 echo or no backend connection: the board decides nothing.
+- Both calls need `X-Ingest-Token` and are safe to repeat.
 
 ## Booking from the main page
 
