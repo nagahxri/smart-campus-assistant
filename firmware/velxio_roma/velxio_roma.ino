@@ -1,4 +1,4 @@
-// Smart Campus room board - XIAO ESP32-S3 in the Velxio simulator.
+// Smart Campus room board - ESP32 DevKit V1 in the Velxio simulator.
 //
 // SIMULATED board: its readings are labelled "simulated_board" by the backend
 // (set INGEST_SOURCE_LABEL=simulated_board in .env). Never present them as hardware.
@@ -28,9 +28,10 @@ const char* INGEST_TOKEN  = "CHANGE_ME";  // same value as INGEST_TOKEN in the b
 const char* ROOM_ID       = "STUR02";
 const char* DEVICE_ID     = "velxio-roma-1";
 
-const int PIN_PIR      = 4;  // PIR OUT  (HIGH = motion)
-const int PIN_US_TRIG  = 5;  // HC-SR04 TRIG
-const int PIN_US_ECHO  = 6;  // HC-SR04 ECHO
+// DevKit V1: label Dn = GPIOn. Never use GPIO6-11 (wired to the flash chip).
+const int PIN_PIR      = 4;   // PIR OUT      -> D4  (HIGH = motion)
+const int PIN_US_TRIG  = 5;   // HC-SR04 TRIG -> D5
+const int PIN_US_ECHO  = 19;  // HC-SR04 ECHO -> D19
 
 const long GHOST_AFTER_S          = 20L * 60;  // no motion this long after start -> ghost
 const long BELONGINGS_AFTER_S     = 60;        // check the desk this long after the end

@@ -83,7 +83,7 @@ quiet is not treated as empty. Demo bookings start 5 minutes ago, inside the gra
 
 ## Room board: ghost release and left belongings
 
-The room board (`firmware/velxio_roma`, a simulated XIAO ESP32-S3 in Velxio) makes these decisions
+The room board (`firmware/velxio_roma`, a simulated ESP32 DevKit V1 in Velxio) makes these decisions
 with its own sensors. The backend checks the request makes sense and records it.
 
 | Board rule | Sensor | Call | Backend check |

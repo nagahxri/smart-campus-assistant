@@ -1,4 +1,4 @@
-# Room board: PIR + HC-SR04 (Velxio, simulated XIAO ESP32-S3)
+# Room board: PIR + HC-SR04 (Velxio, simulated ESP32 DevKit V1)
 
 **This is a simulated board.** Its readings are stored as `simulated_board` and the UI says
 "Simulated board (Velxio)". Never present them as hardware data.
@@ -15,12 +15,17 @@ and polls `GET /api/v1/rooms/{ROOM_ID}/board` every 3 s. No extra libraries are 
 
 ## Wiring (change the pin constants if yours differ)
 
-| Part | Pin | XIAO pin |
+In Velxio, pick the **ESP32 DevKit V1** board. On it the label `Dn` is `GPIOn`.
+
+| Part | DevKit V1 pin | Sketch constant |
 |---|---|---|
-| PIR OUT | GPIO4 | D3 |
-| HC-SR04 TRIG | GPIO5 | D4 |
-| HC-SR04 ECHO | GPIO6 | D5 |
-| PIR / HC-SR04 VCC, GND | 5V (or 3V3), GND | |
+| PIR OUT | D4 | `PIN_PIR = 4` |
+| HC-SR04 TRIG | D5 | `PIN_US_TRIG = 5` |
+| HC-SR04 ECHO | D19 | `PIN_US_ECHO = 19` |
+| PIR / HC-SR04 VCC | VIN (5V) or 3V3 | |
+| PIR / HC-SR04 GND | GND | |
+
+Do not use GPIO6 to GPIO11: on the DevKit V1 they are wired to the flash chip.
 
 The HC-SR04 is mounted above the desk, pointing down. An empty desk reads farther than
 `ITEM_DISTANCE_CM` (50 cm); a bag or laptop on it reads closer.
