@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     sensor_stale_after_seconds: int = Field(default=120, ge=1)
     # Empty = ingest endpoint disabled. Set your own value in .env.
     ingest_token: str = ""
+    # Label for pushed readings. Use simulated_board for a board in the Velxio simulator,
+    # so simulated data is never shown as hardware.
+    ingest_source_label: Literal["hardware", "simulated_board"] = "hardware"
     presence_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
     # Flag a started booking as a possible no-show after this many minutes with nobody
     # detected. The booking stays active; it is not cancelled or released.

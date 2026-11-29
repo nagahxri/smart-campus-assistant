@@ -6,7 +6,7 @@ from app.core.config import Settings
 from app.hardware.base import HardwareUnavailableError, SensorAdapter
 from app.hardware.ingest import IngestSensorAdapter
 from app.hardware.simulated import SimulatedSensorAdapter
-from app.models.schemas import SensorReading, SensorType
+from app.models.schemas import DataSource, SensorReading, SensorType
 
 logger = logging.getLogger(__name__)
 
@@ -31,10 +31,19 @@ class FallbackSensorAdapter(SensorAdapter):
 def build_sensor_adapter(settings: Settings) -> SensorAdapter:
     if settings.sensor_mode == "simulated":
         return SimulatedSensorAdapter()
-    ingest = IngestSensorAdapter(stale_after_seconds=settings.sensor_stale_after_seconds)
+    ingest = IngestSensorAdapter(
+        stale_after_seconds=settings.sensor_stale_after_seconds,
+        source=DataSource(settings.ingest_source_label),
+    )
     if settings.sensor_fallback_to_simulation:
         return FallbackSensorAdapter(ingest, SimulatedSensorAdapter())
     return ingest
+
+
+def ingest_source(adapter: SensorAdapter) -> DataSource | None:
+    """Label of pushed readings, or None when nothing is pushed (pure simulation)."""
+    ingest = find_adapter(adapter, IngestSensorAdapter)
+    return ingest.source if ingest else None
 
 
 def find_adapter[T: SensorAdapter](adapter: SensorAdapter, kind: type[T]) -> T | None:

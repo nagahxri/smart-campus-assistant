@@ -16,6 +16,8 @@ class DataSource(StrEnum):
 
     SIMULATED = "simulated"
     HARDWARE = "hardware"
+    # Pushed by a board running in the Velxio browser simulator. Not real hardware.
+    SIMULATED_BOARD = "simulated_board"
 
 
 class SensorType(StrEnum):
@@ -116,6 +118,10 @@ class RoomStatus(BaseModel):
     room_status: RoomUse | None = None
     occupancy_source: str | None = None  # sample label, e.g. Camera; never a booking source
     measured_at: datetime | None = None
+    # Set by the room board: an object was still detected after the booking below ended.
+    belongings_left: bool = False
+    belongings_detected_at: datetime | None = None
+    belongings_booking: Booking | None = None
 
 
 class StaffNotificationStatus(StrEnum):
@@ -180,7 +186,7 @@ class BookingLifecycle(StrEnum):
 
     ACTIVE = "active"  # the room is reserved for this slot
     CANCELLED = "cancelled"  # the user gave the slot back
-    # Nobody showed up. The room page can flag this; nothing sets it automatically.
+    # Nobody showed up. Set only by the room board (POST /bookings/{id}/ghost).
     GHOSTED = "ghosted"
 
 
@@ -219,6 +225,33 @@ class BookingOut(BaseModel):
     end: datetime
     status: BookingLifecycle
     created: datetime | None = None
+    # Room board reports (POST /bookings/{id}/belongings). Detected but not cleared =
+    # something is still lying in the room.
+    belongings_detected_at: datetime | None = None
+    belongings_cleared_at: datetime | None = None
+
+
+class BelongingsReport(BaseModel):
+    """Body of POST /api/v1/bookings/{id}/belongings, sent by the room board."""
+
+    left: bool  # true = object still detected after the booking ended, false = gone
+
+
+class BoardView(BaseModel):
+    """What the room board polls (GET /api/v1/rooms/{id}/board).
+
+    Flat on purpose: a microcontroller can read each field without a JSON library.
+    The board makes the ghost / belongings decisions; this only gives it the facts.
+    """
+
+    room_id: str
+    server_time: datetime
+    current_booking_id: int | None = None
+    seconds_since_start: int | None = None
+    seconds_until_end: int | None = None
+    previous_booking_id: int | None = None  # the latest active booking that has ended
+    seconds_since_previous_end: int | None = None
+    previous_belongings_left: bool = False
 
 
 class RoomAvailability(BaseModel):

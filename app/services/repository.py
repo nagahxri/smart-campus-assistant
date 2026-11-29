@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS bookings (
     booked_by TEXT,                       -- who booked it (free text, no login yet)
     status TEXT NOT NULL DEFAULT 'active' -- active | cancelled | ghosted
         CHECK (status IN ('active', 'cancelled', 'ghosted')),
-    created_utc TEXT                      -- when the booking was made
+    created_utc TEXT,                     -- when the booking was made
+    belongings_detected_utc TEXT,         -- room board: object left after the end
+    belongings_cleared_utc TEXT           -- room board: that object is gone again
 );
 """
 
@@ -51,6 +53,8 @@ BOOKING_COLUMNS_ADDED_LATER = {
         "CHECK (status IN ('active', 'cancelled', 'ghosted'))"
     ),
     "created_utc": "ALTER TABLE bookings ADD COLUMN created_utc TEXT",
+    "belongings_detected_utc": "ALTER TABLE bookings ADD COLUMN belongings_detected_utc TEXT",
+    "belongings_cleared_utc": "ALTER TABLE bookings ADD COLUMN belongings_cleared_utc TEXT",
 }
 
 # Speeds up the "is this room free between X and Y?" query.
@@ -170,6 +174,26 @@ class RoomRepository:
             start=datetime.fromisoformat(row["start_utc"]),
             end=datetime.fromisoformat(row["end_utc"]),
         )
+
+    def open_belongings(self, room_id: str) -> tuple[Booking, datetime] | None:
+        """The latest booking whose belongings the room board reported and has not cleared."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT room_id, title, start_utc, end_utc, belongings_detected_utc "
+                "FROM bookings WHERE room_id = ? AND belongings_detected_utc IS NOT NULL "
+                "AND belongings_cleared_utc IS NULL "
+                "ORDER BY belongings_detected_utc DESC LIMIT 1",
+                (room_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        booking = Booking(
+            room_id=row["room_id"],
+            title=row["title"],
+            start=datetime.fromisoformat(row["start_utc"]),
+            end=datetime.fromisoformat(row["end_utc"]),
+        )
+        return booking, datetime.fromisoformat(row["belongings_detected_utc"])
 
     def latest_ended_booking(self, room_id: str, at: datetime | None = None) -> Booking | None:
         """The most recent active booking that has already finished. Does not change the row."""

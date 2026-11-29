@@ -17,7 +17,10 @@ from app.models.schemas import DataSource, SensorReading, SensorReadingIn, Senso
 class IngestSensorAdapter(SensorAdapter):
     name = "ingest"
 
-    def __init__(self, stale_after_seconds: int = 120) -> None:
+    def __init__(
+        self, stale_after_seconds: int = 120, source: DataSource = DataSource.HARDWARE
+    ) -> None:
+        self.source = source
         self._stale_after = timedelta(seconds=stale_after_seconds)
         self._latest: dict[tuple[str, SensorType], SensorReading] = {}
         self._lock = threading.Lock()
@@ -29,7 +32,7 @@ class IngestSensorAdapter(SensorAdapter):
             value=payload.value,
             unit=payload.unit,
             device_id=payload.device_id,
-            source=DataSource.HARDWARE,
+            source=self.source,
             timestamp=payload.timestamp or datetime.now(UTC),
         )
         with self._lock:
@@ -40,10 +43,10 @@ class IngestSensorAdapter(SensorAdapter):
         with self._lock:
             reading = self._latest.get((room_id, sensor_type))
         if reading is None:
-            raise HardwareUnavailableError(f"no hardware {sensor_type} reading for {room_id} yet")
+            raise HardwareUnavailableError(f"no pushed {sensor_type} reading for {room_id} yet")
         timestamp = reading.timestamp
         if timestamp.tzinfo is None:
             timestamp = timestamp.replace(tzinfo=UTC)
         if datetime.now(UTC) - timestamp > self._stale_after:
-            raise HardwareUnavailableError(f"hardware reading for {room_id} is stale")
+            raise HardwareUnavailableError(f"pushed reading for {room_id} is stale")
         return reading

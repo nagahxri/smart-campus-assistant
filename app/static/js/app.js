@@ -55,6 +55,11 @@ function renderRoom(status) {
     const label = status.ended_booking && !status.current_booking ? "Ended" : "Booked";
     card.append(el("p", {}, `${label}: ${period.title} (${formatTime(period.start)}–${formatTime(period.end)})`));
   }
+  if (status.belongings_left) {
+    const after = status.belongings_booking ? ` after "${status.belongings_booking.title}"` : "";
+    const when = status.belongings_detected_at ? ` (detected ${formatTime(status.belongings_detected_at)})` : "";
+    card.append(el("p", { class: "belongings" }, `Left belongings${after}${when}. Security should check the room.`));
+  }
   if (status.reason && status.reason !== "None") {
     card.append(el("p", { class: "reason" }, status.reason));
   }
@@ -63,6 +68,8 @@ function renderRoom(status) {
   }
   if (live === "uncertain") {
     card.append(el("p", { class: "source" }, "Occupancy source: no reading"));
+  } else if (status.data_source === "simulated_board") {
+    card.append(el("p", { class: "source" }, "Occupancy source: Simulated board (Velxio), not hardware"));
   } else if (status.data_source === "hardware") {
     card.append(el("p", { class: "source" }, "Occupancy source: hardware"));
   } else if (status.occupancy_source) {

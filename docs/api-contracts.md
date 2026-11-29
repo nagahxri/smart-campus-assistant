@@ -17,7 +17,7 @@ All JSON uses `snake_case`. Times are ISO-8601 **UTC** (`2026-11-27T17:31:22Z`);
 ```jsonc
 // SensorReading
 { "room_id": "HS-101", "sensor_type": "presence", "value": 0.0,   // presence: 0 = nobody .. 1 = someone
-  "unit": null, "source": "simulated" | "hardware", "device_id": "simulator", "timestamp": "..." }
+  "unit": null, "source": "simulated" | "hardware" | "simulated_board", "device_id": "simulator", "timestamp": "..." }
 
 // RoomStatus
 { "room": { "id": "LECH31", "name": "Lecture Hall 31", "building": "Main", "floor": 1, "capacity": 50,
@@ -26,7 +26,7 @@ All JSON uses `snake_case`. Times are ISO-8601 **UTC** (`2026-11-27T17:31:22Z`);
   "occupancy": "free" | "occupied" | "ghost_booking" | "unknown",
   "current_booking": { "room_id": "LECH31", "title": "...", "start": "...", "end": "..." } | null,
   "presence": SensorReading | null,
-  "data_source": "simulated" | "hardware" | null,
+  "data_source": "simulated" | "hardware" | "simulated_board" | null,
   "reason": "",
   "occupancy_count": 32,                       // sample people count, not a sensor reading
   "booking_status": "booked" | "not_booked" | "ended",
@@ -34,7 +34,10 @@ All JSON uses `snake_case`. Times are ISO-8601 **UTC** (`2026-11-27T17:31:22Z`);
   "possible_no_show": false,
   "room_status": "in_use" | "reserved_not_in_use" | "free" | "unavailable",
   "occupancy_source": "Camera",                // sample label, not hardware
-  "measured_at": "2026-11-28T08:00:00Z" }
+  "measured_at": "2026-11-28T08:00:00Z",
+  "belongings_left": false,                    // room board: object left after a booking
+  "belongings_detected_at": "...Z" | null,
+  "belongings_booking": Booking | null }       // the booking the object was left after
 ```
 
 Occupancy rules (`app/services/rooms.py::classify`):
@@ -68,7 +71,8 @@ Header `X-Ingest-Token: <INGEST_TOKEN from .env>`. Body:
   "unit": null, "device_id": "psoc-e84-livelab", "timestamp": "2026-11-27T17:31:22Z" }
 ```
 `unit`, `device_id`, `timestamp` are optional (server time is used if `timestamp` is omitted).
-`201 SensorReading` (stored with `source: "hardware"`) · `401` bad/missing token ·
+`201 SensorReading` (stored with `source` = `INGEST_SOURCE_LABEL`: `"hardware"`, or
+`"simulated_board"` for the Velxio board) · `401` bad/missing token ·
 `409` app not in `SENSOR_MODE=ingest` · `503` `INGEST_TOKEN` not configured · `422` invalid body.
 
 curl (macOS/Linux):
@@ -98,7 +102,8 @@ Rules, room states and the request → SQL mapping: [booking.md](booking.md).
 
 // BookingOut
 { "id": 7, "room_id": "STUR01", "title": "Exam prep", "booked_by": "lena",
-  "start": "...Z", "end": "...Z", "status": "active" | "cancelled" | "ghosted", "created": "...Z" }
+  "start": "...Z", "end": "...Z", "status": "active" | "cancelled" | "ghosted", "created": "...Z",
+  "belongings_detected_at": "...Z" | null, "belongings_cleared_at": "...Z" | null }
 
 // RoomAvailability
 { "room_id": "STUR01", "room_name": "Study Room 1", "capacity": 14,
@@ -113,7 +118,23 @@ Rules, room states and the request → SQL mapping: [booking.md](booking.md).
 | `GET /api/v1/bookings/{id}` | `200 BookingOut` · `404` |
 | `DELETE /api/v1/bookings/{id}` | `200 BookingOut` (status `cancelled`) · `404` · `409` not active |
 
-`ghosted` is never set yet; the 20-minute ghost rule is planned (booking.md).
+### Room board (`X-Ingest-Token` required; rules in booking.md)
+
+```jsonc
+// GET /api/v1/rooms/{room_id}/board  -> BoardView (flat, so firmware can parse it without a library)
+{ "room_id": "STUR02", "server_time": "...Z",
+  "current_booking_id": 12 | null, "seconds_since_start": 300 | null, "seconds_until_end": 3300 | null,
+  "previous_booking_id": 11 | null, "seconds_since_previous_end": 75 | null,
+  "previous_belongings_left": false }
+```
+
+| Endpoint | Result |
+|---|---|
+| `GET /api/v1/rooms/{room_id}/board` (no token) | `200 BoardView` · `404` unknown room |
+| `POST /api/v1/bookings/{id}/ghost` | `200 BookingOut` (status `ghosted`) · `404` · `409` not active, not started or already ended · `401`/`503` token |
+| `POST /api/v1/bookings/{id}/belongings` body `{"left": true\|false}` | `200 BookingOut` · `404` · `409` not ended yet or cancelled · `401`/`503` token |
+
+`ghosted` is set only by the room board.
 
 ### `POST /api/v1/assistant/ask`
 Body `{"question": "Where can I study right now?"}` (1–500 chars) →

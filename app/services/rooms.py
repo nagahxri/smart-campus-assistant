@@ -148,6 +148,7 @@ class RoomService:
         booking_status, reason, no_show = describe_room(
             booking, ended, live, now, self.no_show_grace
         )
+        belongings = self.repository.open_belongings(room.id)
         return RoomStatus(
             room=room,
             occupancy=occupancy,
@@ -163,6 +164,9 @@ class RoomService:
             room_status=room_use_for(occupancy),
             occupancy_source=occupancy_source,
             measured_at=SAMPLE_OBSERVED_AT if sample_count is not None else None,
+            belongings_left=belongings is not None,
+            belongings_booking=belongings[0] if belongings else None,
+            belongings_detected_at=belongings[1] if belongings else None,
         )
 
     def list_statuses(self) -> list[RoomStatus]:

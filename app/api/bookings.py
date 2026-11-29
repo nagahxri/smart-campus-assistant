@@ -8,8 +8,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import AwareDatetime
 
-from app.api.deps import get_booking_service
+from app.api.deps import get_booking_service, require_ingest_token
 from app.models.schemas import (
+    BelongingsReport,
     BookingCreate,
     BookingLifecycle,
     BookingOut,
@@ -91,5 +92,30 @@ def cancel_booking(booking_id: int, service: BookingServiceDep) -> BookingOut:
     """Cancel a booking; the room becomes available again for that slot."""
     try:
         return service.cancel_booking(booking_id)
+    except BookingError as exc:
+        raise _http_error(exc) from exc
+
+
+# --- Room board (X-Ingest-Token). The board decides; these only record. --------
+
+
+@router.post("/{booking_id}/ghost", dependencies=[Depends(require_ingest_token)])
+def mark_ghosted(booking_id: int, service: BookingServiceDep) -> BookingOut:
+    """Board: nobody moved in the room for 20 minutes after the start -> release it.
+    409 unless the booking is active and running."""
+    try:
+        return service.mark_ghosted(booking_id)
+    except BookingError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.post("/{booking_id}/belongings", dependencies=[Depends(require_ingest_token)])
+def report_belongings(
+    booking_id: int, body: BelongingsReport, service: BookingServiceDep
+) -> BookingOut:
+    """Board: an object is still in the room after the booking ended (left=true),
+    or it is gone again (left=false). 409 if the booking has not ended or was cancelled."""
+    try:
+        return service.report_belongings(booking_id, body.left)
     except BookingError as exc:
         raise _http_error(exc) from exc

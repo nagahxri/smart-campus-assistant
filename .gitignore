@@ -40,3 +40,6 @@ CLAUDE.local.md
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Local firmware configs with real tokens
+firmware/**/config.h
