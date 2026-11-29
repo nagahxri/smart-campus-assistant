@@ -4,7 +4,9 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 
+from app.main import create_app
 from app.models.schemas import BookingGhostIn
 from app.services.bookings import (
     BookingGhostConflictError,
@@ -12,7 +14,7 @@ from app.services.bookings import (
     BookingService,
 )
 from app.services.repository import RoomRepository
-from tests.conftest import TEST_INGEST_TOKEN
+from tests.conftest import TEST_INGEST_TOKEN, make_settings
 
 BOOKINGS = "/api/v1/bookings"
 INGEST_HEADERS = {"X-Ingest-Token": TEST_INGEST_TOKEN}
@@ -194,7 +196,7 @@ def test_demo_refresh_removes_only_demo_booking_events(client, settings):
         event_payload({"room_id": demo.room_id}, empty_seconds=30)
     )
     demo_event, demo_created = service.record_ghost_event(
-        demo.id, demo_payload, now=demo.start + timedelta(seconds=30)
+        demo.id, demo_payload, now=demo.start + timedelta(seconds=30), demo_mode=True
     )
     assert demo_created is True
     assert service.get_booking(demo.id).no_show_event == demo_event
@@ -223,3 +225,60 @@ def test_demo_refresh_removes_only_demo_booking_events(client, settings):
     retained = service.get_booking(regular["id"])
     assert retained.status == "active"
     assert retained.no_show_event == regular_event
+
+
+@pytest.mark.parametrize(
+    ("demo_mode", "source", "minimum"),
+    [
+        (False, "simulated", 1800),
+        (False, "hardware", 1800),
+        (True, "simulated", 30),
+        (True, "hardware", 1800),
+    ],
+)
+def test_ghost_duration_policy(client, settings, demo_mode, source, minimum):
+    booking = create_booking(client)
+    service = BookingService(settings.database_path)
+
+    short = BookingGhostIn.model_validate(
+        event_payload(booking, source=source, empty_seconds=minimum - 1)
+    )
+    with pytest.raises(BookingGhostConflictError, match=f"at least {minimum}"):
+        service.record_ghost_event(booking["id"], short, demo_mode=demo_mode)
+    assert service.get_booking(booking["id"]).no_show_event is None
+
+    exact = BookingGhostIn.model_validate(
+        event_payload(booking, source=source, empty_seconds=minimum)
+    )
+    saved, created = service.record_ghost_event(booking["id"], exact, demo_mode=demo_mode)
+    assert created is True
+    assert saved.empty_seconds == minimum
+
+    replay, created = service.record_ghost_event(booking["id"], exact, demo_mode=False)
+    assert created is False
+    assert replay == saved
+
+
+@pytest.mark.parametrize(("demo_mode", "expected_status"), [(False, 409), (True, 201)])
+def test_ghost_demo_mode_reaches_http_route(tmp_path, demo_mode, expected_status):
+    settings = make_settings(tmp_path, sensor_mode="ingest", ghost_demo_mode=demo_mode)
+
+    with TestClient(create_app(settings)) as client:
+        booking = create_booking(client)
+        payload = event_payload(booking, source="simulated", empty_seconds=30)
+
+        response = client.post(ghost_url(booking), json=payload, headers=INGEST_HEADERS)
+        assert response.status_code == expected_status, response.text
+
+        stored = client.get(f"{BOOKINGS}/{booking['id']}")
+        assert stored.status_code == 200, stored.text
+        assert stored.json()["status"] == "active"
+
+        if demo_mode:
+            event = response.json()
+            assert event["source"] == "simulated"
+            assert event["empty_seconds"] == 30
+            assert stored.json()["no_show_event"] == event
+        else:
+            assert "at least 1800" in response.json()["detail"]
+            assert stored.json()["no_show_event"] is None

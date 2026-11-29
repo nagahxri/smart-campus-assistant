@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     sensor_stale_after_seconds: int = Field(default=120, ge=1)
     # Empty = ingest endpoint disabled. Set your own value in .env.
     ingest_token: str = ""
+    ghost_demo_mode: bool = False
     presence_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
     # Flag a started booking as a possible no-show after this many minutes with nobody
     # detected. The booking stays active; it is not cancelled or released.

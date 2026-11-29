@@ -43,6 +43,8 @@ from app.models.schemas import (
 
 # Window checked by "is it available?" when the user gives no times: the next hour.
 DEFAULT_AVAILABILITY_WINDOW = timedelta(hours=1)
+GHOST_NORMAL_SECONDS = 1800
+GHOST_DEMO_SECONDS = 30
 
 
 # --- Errors (the API turns these into HTTP status codes) ----------------------
@@ -260,6 +262,8 @@ class BookingService:
         booking_id: int,
         payload: BookingGhostIn,
         now: datetime | None = None,
+        *,
+        demo_mode: bool = False,
     ) -> tuple[BookingGhostOut, bool]:
         """Return the saved event and whether this request created it."""
         event_id = str(payload.event_id)
@@ -300,6 +304,16 @@ class BookingService:
                     or not booking.start <= received_at < booking.end
                 ):
                     raise BookingGhostConflictError("Booking is not currently active")
+
+                minimum = (
+                    GHOST_DEMO_SECONDS
+                    if demo_mode and payload.source == "simulated"
+                    else GHOST_NORMAL_SECONDS
+                )
+                if payload.empty_seconds < minimum:
+                    raise BookingGhostConflictError(
+                        f"No-show event requires at least {minimum} empty seconds"
+                    )
 
                 already_flagged = conn.execute(
                     "SELECT 1 FROM booking_no_show_events WHERE booking_id = ?",

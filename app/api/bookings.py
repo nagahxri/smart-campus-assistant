@@ -8,8 +8,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import AwareDatetime
 
-from app.api.deps import get_booking_service
+from app.api.deps import get_booking_service, get_settings_dep
 from app.api.sensors import require_ingest_token
+from app.core.config import Settings
 from app.models.schemas import (
     BookingCreate,
     BookingGhostIn,
@@ -111,10 +112,13 @@ def record_ghost_event(
     body: BookingGhostIn,
     response: Response,
     service: BookingServiceDep,
+    settings: Annotated[Settings, Depends(get_settings_dep)],
 ) -> BookingGhostOut:
     """Record a device no-show event without releasing the booking."""
     try:
-        event, created = service.record_ghost_event(booking_id, body)
+        event, created = service.record_ghost_event(
+            booking_id, body, demo_mode=settings.ghost_demo_mode
+        )
     except BookingError as exc:
         raise _http_error(exc) from exc
 
