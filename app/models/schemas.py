@@ -3,6 +3,8 @@
 Changing a field here affects every team member. Announce it first.
 """
 
+import typing
+import uuid
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Self
@@ -210,6 +212,19 @@ class BookingCreate(BaseModel):
         return self
 
 
+class BookingGhostIn(BaseModel):
+    event_id: uuid.UUID
+    room_id: str = Field(min_length=1, max_length=64)
+    device_id: str = Field(min_length=1, max_length=128)
+    empty_seconds: int = Field(strict=True, gt=0, le=2**63 - 1)
+    source: typing.Literal["simulated", "hardware"]
+
+
+class BookingGhostOut(BookingGhostIn):
+    booking_id: int
+    received_at: datetime
+
+
 class BookingOut(BaseModel):
     id: int
     room_id: str
@@ -219,6 +234,7 @@ class BookingOut(BaseModel):
     end: datetime
     status: BookingLifecycle
     created: datetime | None = None
+    no_show_event: BookingGhostOut | None = None
 
 
 class RoomAvailability(BaseModel):

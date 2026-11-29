@@ -25,18 +25,25 @@ def read_presence(room_id: str, sensors: SensorsDep) -> SensorReading:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-@router.post("/sensors/readings", status_code=201)
-def ingest_reading(
-    payload: SensorReadingIn,
-    sensors: SensorsDep,
+def require_ingest_token(
     settings: Annotated[Settings, Depends(get_settings_dep)],
     x_ingest_token: Annotated[str | None, Header()] = None,
-) -> SensorReading:
-    """Entry point for the hardware bridge (see docs/hardware-integration.md)."""
+) -> None:
     if not settings.ingest_token:
         raise HTTPException(status_code=503, detail="Ingest disabled: INGEST_TOKEN is not set")
-    if not x_ingest_token or not secrets.compare_digest(x_ingest_token, settings.ingest_token):
+    if not x_ingest_token or not secrets.compare_digest(
+        x_ingest_token.encode(), settings.ingest_token.encode()
+    ):
         raise HTTPException(status_code=401, detail="Invalid or missing X-Ingest-Token")
+
+
+@router.post(
+    "/sensors/readings",
+    status_code=201,
+    dependencies=[Depends(require_ingest_token)],
+)
+def ingest_reading(payload: SensorReadingIn, sensors: SensorsDep) -> SensorReading:
+    """Entry point for the hardware bridge (see docs/hardware-integration.md)."""
     ingest = find_adapter(sensors, IngestSensorAdapter)
     if ingest is None:
         raise HTTPException(status_code=409, detail="SENSOR_MODE is not 'ingest'")

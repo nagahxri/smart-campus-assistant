@@ -39,6 +39,15 @@ CREATE TABLE IF NOT EXISTS bookings (
         CHECK (status IN ('active', 'cancelled', 'ghosted')),
     created_utc TEXT                      -- when the booking was made
 );
+CREATE TABLE IF NOT EXISTS booking_no_show_events (
+    event_id TEXT NOT NULL PRIMARY KEY,
+    booking_id INTEGER NOT NULL UNIQUE REFERENCES bookings(id),
+    room_id TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    empty_seconds INTEGER NOT NULL CHECK (empty_seconds > 0),
+    source TEXT NOT NULL CHECK (source IN ('simulated', 'hardware')),
+    received_utc TEXT NOT NULL
+);
 """
 
 # Columns added after the first release. Databases created by an older version
@@ -104,6 +113,12 @@ class RoomRepository:
         Only with refresh_bookings=True (DEMO_SEED_BOOKINGS=true) are new ones
         created around the current time, for the ghost-booking demo."""
         with self._connect() as conn:
+            conn.execute(
+                "DELETE FROM booking_no_show_events WHERE booking_id IN ("
+                "SELECT id FROM bookings "
+                "WHERE is_demo = 1 OR room_id IN (?, ?, ?, ?, ?, ?, ?, ?, ?))",
+                RETIRED_DEMO_ROOM_IDS,
+            )
             conn.execute(
                 "DELETE FROM bookings WHERE room_id IN (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 RETIRED_DEMO_ROOM_IDS,

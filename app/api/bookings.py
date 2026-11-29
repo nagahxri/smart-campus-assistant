@@ -5,12 +5,15 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import AwareDatetime
 
 from app.api.deps import get_booking_service
+from app.api.sensors import require_ingest_token
 from app.models.schemas import (
     BookingCreate,
+    BookingGhostIn,
+    BookingGhostOut,
     BookingLifecycle,
     BookingOut,
     RoomAvailability,
@@ -18,6 +21,7 @@ from app.models.schemas import (
 )
 from app.services.bookings import (
     BookingError,
+    BookingGhostConflictError,
     BookingNotActiveError,
     BookingNotFoundError,
     BookingService,
@@ -35,6 +39,7 @@ STATUS_FOR_ERROR: dict[type[BookingError], int] = {
     RoomNotFoundError: 404,
     BookingNotFoundError: 404,
     RoomTakenError: 409,
+    BookingGhostConflictError: 409,
     BookingNotActiveError: 409,
     InvalidBookingError: 422,
 }
@@ -93,3 +98,26 @@ def cancel_booking(booking_id: int, service: BookingServiceDep) -> BookingOut:
         return service.cancel_booking(booking_id)
     except BookingError as exc:
         raise _http_error(exc) from exc
+
+
+@router.post(
+    "/{booking_id}/ghost",
+    status_code=201,
+    responses={200: {"model": BookingGhostOut, "description": "Exact event replay"}},
+    dependencies=[Depends(require_ingest_token)],
+)
+def record_ghost_event(
+    booking_id: int,
+    body: BookingGhostIn,
+    response: Response,
+    service: BookingServiceDep,
+) -> BookingGhostOut:
+    """Record a device no-show event without releasing the booking."""
+    try:
+        event, created = service.record_ghost_event(booking_id, body)
+    except BookingError as exc:
+        raise _http_error(exc) from exc
+
+    if not created:
+        response.status_code = 200
+    return event

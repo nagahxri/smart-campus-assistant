@@ -19,9 +19,8 @@ Room states for a time window (full rules in docs/booking.md):
 Two time ranges overlap when   existing.start < new.end  AND  existing.end > new.start
 (bookings are [start, end): one ending at 10:00 doesn't clash with one starting at 10:00).
 
-GHOST RULE (planned, NOT implemented): an active booking becomes 'ghosted' if
-nobody is detected in the room within 20 minutes of its start. See
-docs/booking.md for the design. Nothing in the code sets 'ghosted' yet.
+Device no-show events are stored separately and do not change booking status
+or release a slot. Room-card hints are computed independently.
 """
 
 from __future__ import annotations
@@ -34,6 +33,8 @@ from pathlib import Path
 
 from app.models.schemas import (
     BookingCreate,
+    BookingGhostIn,
+    BookingGhostOut,
     BookingLifecycle,
     BookingOut,
     RoomAvailability,
@@ -73,6 +74,10 @@ class RoomTakenError(BookingError):  # -> 409
 class BookingNotActiveError(BookingError):  # -> 409
     def __init__(self, booking: BookingOut) -> None:
         super().__init__(f"Booking {booking.id} is already {booking.status}")
+
+
+class BookingGhostConflictError(BookingError):
+    pass
 
 
 class InvalidBookingError(BookingError):  # -> 422
@@ -173,6 +178,18 @@ def _row_to_booking(row: sqlite3.Row) -> BookingOut:
     )
 
 
+def _row_to_ghost_event(row: sqlite3.Row) -> BookingGhostOut:
+    return BookingGhostOut(
+        event_id=row["event_id"],
+        booking_id=row["booking_id"],
+        room_id=row["room_id"],
+        device_id=row["device_id"],
+        empty_seconds=row["empty_seconds"],
+        source=row["source"],
+        received_at=datetime.fromisoformat(row["received_utc"]),
+    )
+
+
 class BookingService:
     """Booking logic on top of the same SQLite file as RoomRepository.
     RoomRepository.init_schema() must have run first (create_app does that)."""
@@ -226,9 +243,96 @@ class BookingService:
     def get_booking(self, booking_id: int) -> BookingOut:
         with self._connect() as conn:
             row = conn.execute(SQL_GET_BOOKING, {"id": booking_id}).fetchone()
-        if row is None:
-            raise BookingNotFoundError(booking_id)
-        return _row_to_booking(row)
+            if row is None:
+                raise BookingNotFoundError(booking_id)
+            event = conn.execute(
+                "SELECT * FROM booking_no_show_events WHERE booking_id = ?",
+                (booking_id,),
+            ).fetchone()
+
+        booking = _row_to_booking(row)
+        if event is not None:
+            booking.no_show_event = _row_to_ghost_event(event)
+        return booking
+
+    def record_ghost_event(
+        self,
+        booking_id: int,
+        payload: BookingGhostIn,
+        now: datetime | None = None,
+    ) -> tuple[BookingGhostOut, bool]:
+        """Return the saved event and whether this request created it."""
+        event_id = str(payload.event_id)
+
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                existing = conn.execute(
+                    "SELECT * FROM booking_no_show_events WHERE event_id = ?",
+                    (event_id,),
+                ).fetchone()
+                if existing is not None:
+                    saved = _row_to_ghost_event(existing)
+                    if (
+                        saved.booking_id != booking_id
+                        or saved.room_id != payload.room_id
+                        or saved.device_id != payload.device_id
+                        or saved.empty_seconds != payload.empty_seconds
+                        or saved.source != payload.source
+                    ):
+                        raise BookingGhostConflictError(
+                            "event_id is already used for a different event"
+                        )
+                    conn.commit()
+                    return saved, False
+
+                row = conn.execute(SQL_GET_BOOKING, {"id": booking_id}).fetchone()
+                if row is None:
+                    raise BookingNotFoundError(booking_id)
+
+                booking = _row_to_booking(row)
+                received_at = (now if now is not None else datetime.now(UTC)).astimezone(UTC)
+
+                if booking.room_id != payload.room_id:
+                    raise BookingGhostConflictError("Event room does not match booking room")
+                if (
+                    booking.status != BookingLifecycle("active")
+                    or not booking.start <= received_at < booking.end
+                ):
+                    raise BookingGhostConflictError("Booking is not currently active")
+
+                already_flagged = conn.execute(
+                    "SELECT 1 FROM booking_no_show_events WHERE booking_id = ?",
+                    (booking_id,),
+                ).fetchone()
+                if already_flagged is not None:
+                    raise BookingGhostConflictError("Booking already has a no-show event")
+
+                saved = BookingGhostOut(
+                    **payload.model_dump(),
+                    booking_id=booking_id,
+                    received_at=received_at,
+                )
+                conn.execute(
+                    "INSERT INTO booking_no_show_events "
+                    "(event_id, booking_id, room_id, device_id, "
+                    "empty_seconds, source, received_utc) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        event_id,
+                        booking_id,
+                        payload.room_id,
+                        payload.device_id,
+                        payload.empty_seconds,
+                        payload.source,
+                        _to_db(received_at),
+                    ),
+                )
+                conn.commit()
+                return saved, True
+            except Exception:
+                conn.rollback()
+                raise
 
     def list_bookings(
         self,
